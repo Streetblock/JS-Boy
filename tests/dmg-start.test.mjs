@@ -2,11 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { GameBoy } from '../lib/emulator.js';
 
-// Replace only the browser interfaces. Each call to run() executes one full frame.
+// Supply a browser callback after enough time has elapsed for one DMG frame.
 globalThis.window = { addEventListener() {} };
 globalThis.document = { querySelectorAll: () => [] };
 Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null }, configurable: true });
-globalThis.requestAnimationFrame = () => {};
+Object.defineProperty(globalThis, 'performance', { value: { now: () => 0 }, configurable: true });
+let animationCallback;
+globalThis.requestAnimationFrame = callback => { animationCallback = callback; return 1; };
+globalThis.cancelAnimationFrame = () => { animationCallback = null; };
+
+function runFirstFrame(game) {
+    game.run();
+    animationCallback(17);
+}
 
 const canvas = {
     getContext: () => ({
@@ -44,7 +52,7 @@ test('loading a cartridge restores the DMG LCD and interrupt state at entry', ()
     assert.equal(game.mmu.readByte(0xff44), 0);
     game.ppu.step(4);
     assert.equal(game.mmu.readByte(0xff41), 0x86, 'the first visible scanline begins');
-    game.run();
+    runFirstFrame(game);
     game.stop();
     game.mmu.writeByte(0xff40, 0);
     game.mmu.writeByte(0xff0f, 0);
@@ -65,7 +73,7 @@ test('a ROM waiting on LY sees line 144, VBlank mode and an interrupt request', 
         0xf0, 0x0f, 0xea, 0x02, 0xc0,       // Record IF at $C002.
         0x18, 0xfe,                         // Idle.
     ]));
-    game.run();
+    runFirstFrame(game);
     assert.equal(game.mmu.readByte(0xc000), 144, 'ROM reached VBlank within its first frame');
     assert.equal(game.mmu.readByte(0xc001) & 3, 1, 'STAT reported VBlank mode');
     assert.equal(game.mmu.readByte(0xc002) & 1, 1, 'PPU requested the VBlank interrupt');
@@ -83,7 +91,7 @@ test('the first VBlank interrupt wakes HALT and returns control to the ROM', () 
         0xf0, 0x44, 0xea, 0x00, 0xc0,       // VBlank vector records LY at $C000.
         0xd9,                               // RETI
     ]));
-    game.run();
+    runFirstFrame(game);
     assert.equal(game.mmu.readByte(0xc000), 144, 'VBlank vector ran on the first VBlank line');
     assert.equal(game.mmu.readByte(0xc001), 0x42, 'ROM resumed after HALT');
 });
