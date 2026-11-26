@@ -172,6 +172,13 @@
             border-radius: 0.5rem;
         }
 
+        .storage-title {
+            font-family: 'Press Start 2P', sans-serif;
+            font-size: 0.875rem;
+            line-height: 1.5rem;
+            overflow-wrap: anywhere;
+        }
+
         .info-button {
             background-color: #4a5568;
             color: white;
@@ -204,6 +211,10 @@
                 width: 100%;
                 max-width: 20rem;
                 flex-basis: auto;
+            }
+
+            .storage-title {
+                font-size: 1rem;
             }
         }
 
