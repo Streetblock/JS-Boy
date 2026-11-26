@@ -32,7 +32,9 @@ const TRANSLATIONS = {
         noRomLoaded: 'Keine ROM geladen!',
         loadRomFirst: 'Zuerst ROM laden!',
         saveExported: 'Save exportiert!',
-        saveImported: 'Save importiert & gespeichert!',
+        saveImported: 'Spielstand importiert.',
+        saveEmpty: 'Die Save-Datei ist leer.',
+        saveWriteError: 'Spielstand konnte nicht gespeichert werden.',
         saveStored: 'Spielstand gespeichert.',
         saveLoaded: 'Spielstand gefunden & geladen.',
         saveLoadError: 'Ladefehler!',
@@ -65,7 +67,9 @@ const TRANSLATIONS = {
         noRomLoaded: 'No ROM loaded!',
         loadRomFirst: 'Load a ROM first!',
         saveExported: 'Save exported!',
-        saveImported: 'Save imported & saved!',
+        saveImported: 'Save imported.',
+        saveEmpty: 'The save file is empty.',
+        saveWriteError: 'Could not store the save.',
         saveStored: 'Save stored.',
         saveLoaded: 'Save found & loaded.',
         saveLoadError: 'Load error!',
@@ -81,7 +85,7 @@ const STATUS_MESSAGE_ALIASES = {
     'Keine ROM geladen!': 'noRomLoaded',
     'Zuerst ROM laden!': 'loadRomFirst',
     'Save exportiert!': 'saveExported',
-    'Save importiert & gespeichert!': 'saveImported',
+    'Spielstand konnte nicht gespeichert werden.': 'saveWriteError',
     'Diese ROM unterstützt kein Save-RAM.': 'saveUnsupported',
     'Save-Datei ist größer als der Cartridge-RAM.': 'saveTooLarge',
 };
@@ -200,6 +204,14 @@ document.addEventListener('DOMContentLoaded', () => {
     renderInitialSplash(screen);
     screenSplash?.classList.remove('hidden');
 
+    window.addEventListener('pagehide', () => {
+        try {
+            gameboyInstance?.flushSave();
+        } catch {
+            // The mapper reports storage errors and keeps the save pending for retry.
+        }
+    });
+
     languageSelect.addEventListener('change', (event) => {
         currentLanguage = event.target.value;
         localStorage.setItem('jsboy_language', currentLanguage);
@@ -217,18 +229,22 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        romTitle.textContent = t('romLoaded', { name: file.name });
+        romInput.value = '';
         const reader = new FileReader();
 
         reader.onload = (loadEvent) => {
             const romData = new Uint8Array(loadEvent.target.result);
-            if (gameboyInstance && gameboyInstance.isRunning) {
-                gameboyInstance.stop();
+            try {
+                gameboyInstance?.stop();
+            } catch {
+                // Keep the current session if its pending save could not be written.
+                return;
             }
             resetDebugOpcodes();
             screenSplash?.classList.add('hidden');
             gameboyInstance = new GameBoy(screen);
             gameboyInstance.loadRom(romData);
+            romTitle.textContent = t('romLoaded', { name: file.name });
             gameboyInstance.run();
         };
         reader.readAsArrayBuffer(file);
@@ -282,7 +298,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const reader = new FileReader();
         reader.onload = (loadEvent) => {
+            if (saveTarget !== getSaveRamTarget()) {
+                return;
+            }
             const importedRam = new Uint8Array(loadEvent.target.result);
+            if (importedRam.length === 0) {
+                setSaveStatus(t('saveEmpty'));
+                return;
+            }
             if (importedRam.length > saveTarget.ram.length) {
                 setSaveStatus('Save-Datei ist größer als der Cartridge-RAM.', 2000);
                 return;
@@ -291,7 +314,7 @@ document.addEventListener('DOMContentLoaded', () => {
             saveTarget.ram.fill(0);
             saveTarget.ram.set(importedRam);
             saveTarget.requestSave();
-            setSaveStatus('Save importiert & gespeichert!', 2000);
+            setSaveStatus(t('saveImported'));
         };
         reader.readAsArrayBuffer(file);
         importInput.value = '';
