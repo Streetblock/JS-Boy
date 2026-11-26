@@ -4,7 +4,9 @@ Lies mich auf Deutsch: [README_de.md](./README_de.md)
 
 JS-Boy is a browser-based Game Boy emulator UI with a custom JavaScript emulator core.
 
-This branch is `feat/cgb-core`, the experimental Game Boy Color work branch. The stable branch for the GitHub Pages version remains `main`.
+The `main` branch is the stable branch and is intended to back the GitHub Pages deployment of the project.
+
+This branch includes the experimental Game Boy Color support developed on `feat/cgb-core`.
 
 The project started as a single HTML file and was later split into a cleaner GitHub-friendly structure:
 

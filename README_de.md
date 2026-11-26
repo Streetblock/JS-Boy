@@ -4,7 +4,9 @@ Read me in English: [README.md](./README.md)
 
 JS-Boy ist eine browserbasierte Game-Boy-Oberflaeche mit einem eigenen Emulator-Kern in JavaScript.
 
-Dieser Branch ist `feat/cgb-core`, also der experimentelle Game-Boy-Color-Arbeitsbranch. Der stabile Branch fuer die GitHub-Pages-Version bleibt `main`.
+Der stabile Branch `main` ist als Grundlage fuer die Veroeffentlichung des Projekts auf GitHub Pages vorgesehen.
+
+Dieser Branch enthaelt die experimentelle Game-Boy-Color-Unterstuetzung aus `feat/cgb-core`.
 
 Das Projekt begann als einzelne HTML-Datei und wurde spaeter in eine sauberere, GitHub-taugliche Struktur aufgeteilt:
 
