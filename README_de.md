@@ -114,7 +114,9 @@ Aktuell uebersetzt:
 
 ## Speichern
 
-JS-Boy speichert Save-RAM pro ROM-Checksumme in `localStorage`.
+JS-Boy erkennt jede ROM am SHA-256-Hash ihres Inhalts und speichert ihr Save-RAM in `localStorage`. Auch nach dem Umbenennen der ROM bleibt der Spielstand zugeordnet.
+
+Hatten mehrere ROM-Varianten denselben alten Speicherschluessel, uebernimmt die zuerst geladene passende ROM ohne aktuellen Spielstand die alten Daten. Der alte Eintrag bleibt als Sicherung erhalten. Neue Spielstaende werden unter dem SHA-256-Schluessel der jeweiligen ROM gespeichert.
 
 Fuer MBC3-Cartridges wird zusaetzlich der RTC-Zustand separat in `localStorage` gespeichert.
 

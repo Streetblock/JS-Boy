@@ -114,7 +114,9 @@ Currently translated:
 
 ## Saving
 
-JS-Boy stores save RAM in `localStorage` per ROM checksum.
+JS-Boy identifies each ROM by the SHA-256 digest of its contents and stores its save RAM in `localStorage`. Renaming the ROM keeps the same save.
+
+When older ROM variants shared a save key, the first matching ROM loaded with no current save inherits the old data. The original entry is kept as a backup. Subsequent saves use the individual ROM's SHA-256 key.
 
 For MBC3 cartridges, RTC state is also stored separately in `localStorage`.
 
