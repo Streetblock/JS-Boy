@@ -17,11 +17,8 @@ for (const path of roms) {
         const rom = new Uint8Array(readFileSync(join(romDirectory, path)));
         const game = runTestCartridge(t, rom);
         let serial = '';
-        const serialTransfer = game.mmu.serialTransfer.bind(game.mmu);
-        t.mock.method(game.mmu, 'serialTransfer', value => {
-            if ((value & 0x81) === 0x81) serial += String.fromCharCode(game.mmu.memory[0xFF01]);
-            // The guest still receives the serial interrupt and sees the normal register state.
-            serialTransfer(value);
+        t.mock.method(console, 'log', message => {
+            if (message.startsWith('Serial: ')) serial += message.slice(8);
         });
         for (let frame = 0; frame < 600 && !/Passed|Failed/.test(serial); frame++) game.frame();
         assert.match(serial, /Passed/, `Unexpected result: ${serial || '(no serial output)'}`);

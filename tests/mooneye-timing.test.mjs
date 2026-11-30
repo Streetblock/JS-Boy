@@ -31,6 +31,8 @@ const dmg = [
     'acceptance/ppu/stat_irq_blocking',
     'acceptance/ppu/stat_lyc_onoff',
     'acceptance/oam_dma/sources-GS',
+    'acceptance/boot_div-dmgABCmgb',
+    'acceptance/serial/boot_sclk_align-dmgABCmgb',
     'acceptance/ppu/hblank_ly_scx_timing-GS',
     'acceptance/ppu/intr_1_2_timing-GS',
     'acceptance/ppu/lcdon_timing-GS',

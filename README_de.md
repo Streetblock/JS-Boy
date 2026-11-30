@@ -77,8 +77,8 @@ Juengere Verbesserungen:
 - `ADD SP, r8` (`0xE8`) implementiert
 - verzoegertes `EI` / IME-Enable-Verhalten
 - HALT-Bug-Behandlung bei pending Interrupts
-- Support fuer den Serial-Interrupt-Vektor
-- grundlegende Serial-Transfer-Register (`FF01` / `FF02`)
+- Serielle Transfers übertragen ein Bit pro Takt und lösen nach acht Bits einen Interrupt aus.
+- Bei offenem Link-Port empfängt die Konsole mit internem Takt `$FF`. Mit externem Takt wartet sie auf Taktflanken.
 - grundlegender MBC3-RTC-Register-Support
 - MBC3-RTC-Persistenz ueber Reloads hinweg
 - Synchronisierung von Timer-Register-Schreibzugriffen
@@ -147,7 +147,7 @@ git -C /tmp/gb-test-roms checkout c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15
 JSBOY_TEST_ROMS=/tmp/gb-test-roms node --test tests/*.test.mjs
 ```
 
-Für OAM-DMA, LCD und STAT [Mooneye 31510e1](https://gekkio.fi/files/mooneye-test-suite/mts-20260714-0944-31510e1/mts-20260714-0944-31510e1.zip) entpacken.
+Für die Timingtests zu OAM-DMA, LCD, STAT und zum DMG-Start (Taktteiler und serieller Takt) [Mooneye 31510e1](https://gekkio.fi/files/mooneye-test-suite/mts-20260714-0944-31510e1/mts-20260714-0944-31510e1.zip) entpacken.
 `JSBOY_MOONEYE_ROMS` bezeichnet den Ordner, der `acceptance/` enthält.
 
 ```sh
