@@ -58,6 +58,44 @@ test('the explicit CGB model selects the cartridge startup mode on each load', t
 test('automatic startup keeps DMG and native CGB cartridge defaults', t => {
     const game = runTestCartridge(t, makeRom());
     assertEntry(game, 'DMG', { af: 0x01b0, bc: 0x0013, de: 0x00d8, hl: 0x014d });
+    assert.equal(game.mmu.readByte(0xff00), 0xcf, 'DMG selects both groups at boot');
     game.loadRom(makeRom({ cgbFlag: 0x80 }));
     assertEntry(game, 'CGB', { af: 0x1180, bc: 0, de: 0xff56, hl: 0x000d });
+});
+
+test('cartridge loads reset the joypad selection for each startup mode', t => {
+    const monochromeRom = makeRom();
+    const cgbRom = makeRom({ cgbFlag: 0x80 });
+    const game = runTestCartridge(t, monochromeRom, { model: 'CGB' });
+    const { mmu } = game;
+    assert.equal(mmu.readByte(0xff00), 0xff, 'compatibility boot selects neither group');
+    mmu.writeByte(0xff00, 0x10);
+    assert.equal(mmu.readByte(0xff00), 0xdf, 'games can select the action group');
+    game.loadRom(monochromeRom);
+    assert.equal(mmu.readByte(0xff00), 0xff, 'reloading restores the compatibility selection');
+
+    game.loadRom(cgbRom);
+    assert.equal(mmu.readByte(0xff00), 0xcf, 'native CGB selects both groups at boot');
+    game.loadRom(monochromeRom);
+    assert.equal(mmu.readByte(0xff00), 0xff, 'switching back restores the compatibility selection');
+});
+
+test('CGB compatibility preserves the VRAM bank lock and resets its scratch registers', t => {
+    const rom = makeRom();
+    const game = runTestCartridge(t, rom, { model: 'CGB' });
+    const { mmu } = game;
+    mmu.writeByte(0xff4f, 1);
+    assert.equal(mmu.readByte(0xff4f), 0xfe, 'VBK is locked to bank 0');
+
+    mmu.writeByte(0xff72, 0x5a);
+    mmu.writeByte(0xff73, 0xa5);
+    mmu.writeByte(0xff75, 0x53);
+    assert.equal(mmu.readByte(0xff72), 0x5a);
+    assert.equal(mmu.readByte(0xff73), 0xa5);
+    assert.equal(mmu.readByte(0xff75), 0xdf, 'only bits 4 to 6 are writable');
+
+    game.loadRom(rom);
+    assert.equal(mmu.readByte(0xff72), 0);
+    assert.equal(mmu.readByte(0xff73), 0);
+    assert.equal(mmu.readByte(0xff75), 0x8f);
 });

@@ -63,8 +63,8 @@ http://localhost:8000
 To test the Game Boy Color's DMG compatibility mode, open
 `http://localhost:8000/?model=cgb` and load a monochrome ROM. The core API
 selects the same console with `new GameBoy(canvas, { model: 'CGB' })`.
-This profile models the CPU registers at cartridge entry. Its boot timing,
-I/O register behavior and automatic color palettes are still incomplete.
+This profile models the CPU and I/O registers at cartridge entry. Boot timing,
+live PCM register output and automatic color palettes are still incomplete.
 
 ## Controls
 
@@ -159,9 +159,8 @@ JSBOY_TEST_ROMS=/tmp/gb-test-roms node --test tests/*.test.mjs
 
 For OAM DMA, LCD, STAT, DMG boot timing and I/O registers, extract [Mooneye 31510e1](https://gekkio.fi/files/mooneye-test-suite/mts-20260714-0944-31510e1/mts-20260714-0944-31510e1.zip) and point
 `JSBOY_MOONEYE_ROMS` at the directory containing `acceptance/`.
-The CGB test run sets the cartridge flag and recomputes its header checksum
-in memory to select native color mode. The DMG run and the `boot_regs-cgb`
-test in CGB DMG compatibility mode use the original ROM bytes.
+The native CGB test run sets the cartridge flag and recomputes its header checksum
+in memory. The DMG and CGB DMG compatibility runs use the original ROM bytes.
 
 ```sh
 JSBOY_MOONEYE_ROMS=/tmp/mts-20260714-0944-31510e1 node --test tests/mooneye-timing.test.mjs

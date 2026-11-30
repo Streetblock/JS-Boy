@@ -45,7 +45,7 @@ const dmg = [
     'acceptance/ppu/vblank_stat_intr-GS',
 ];
 const cgb = [...common, 'misc/ppu/vblank_stat_intr-C'];
-const cgbDmg = ['misc/boot_regs-cgb'];
+const cgbDmg = ['misc/boot_regs-cgb', 'misc/boot_hwio-C', 'misc/bits/unused_hwio-C'];
 
 function displayMessage(mmu) {
     // On failure Mooneye prints the assertion into bank zero of the BG tile map.
@@ -71,7 +71,7 @@ for (const [mode, paths] of Object.entries({ DMG: dmg, CGB: cgb, 'CGB-DMG': cgbD
                 rom[0x143] = 0x80;
                 rom[0x14d] = rom.subarray(0x134, 0x14d).reduce((sum, byte) => (sum - byte - 1) & 0xff, 0);
             }
-            // The original boot_regs-cgb header selects DMG compatibility on a CGB.
+            // Keep the original monochrome headers for the CGB compatibility tests.
             const options = mode === 'CGB-DMG' ? { model: 'CGB' } : undefined;
             const game = runTestCartridge(t, rom, options);
             assert.equal(game.hardwareMode, mode);
