@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { GameBoy } from '../lib/emulator.js';
+import { runTestCartridge } from './rom-fixture.mjs';
 
 const romDirectory = process.env.JSBOY_MOONEYE_ROMS;
 const dmg = [
@@ -46,16 +46,7 @@ for (const [model, paths] of Object.entries({ DMG: dmg })) {
     for (const path of paths) {
         test(`Mooneye ${model} ${path}`, { skip: !romDirectory && 'Set JSBOY_MOONEYE_ROMS to the extracted suite' }, t => {
             const rom = new Uint8Array(readFileSync(join(romDirectory, path + '.gb')));
-            const game = new GameBoy({
-                getContext: () => ({
-                    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
-                    putImageData() {},
-                }),
-            });
-            t.mock.method(console, 'log', () => {});
-            game.loadRom(rom);
-            game.isRunning = true;
-            t.after(() => game.stop());
+            const game = runTestCartridge(t, rom);
             const { cpu, mmu } = game;
             for (let frame = 0; frame < 600; frame++) {
                 game.frame();
