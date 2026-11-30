@@ -146,7 +146,7 @@ git -C /tmp/gb-test-roms checkout c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15
 JSBOY_TEST_ROMS=/tmp/gb-test-roms node --test tests/*.test.mjs
 ```
 
-For OAM DMA, LCD, STAT and DMG boot timing (divider and serial clock), extract [Mooneye 31510e1](https://gekkio.fi/files/mooneye-test-suite/mts-20260714-0944-31510e1/mts-20260714-0944-31510e1.zip) and point
+For OAM DMA, LCD, STAT, DMG boot timing and I/O registers, extract [Mooneye 31510e1](https://gekkio.fi/files/mooneye-test-suite/mts-20260714-0944-31510e1/mts-20260714-0944-31510e1.zip) and point
 `JSBOY_MOONEYE_ROMS` at the directory containing `acceptance/`.
 
 ```sh

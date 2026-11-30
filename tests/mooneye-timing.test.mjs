@@ -32,6 +32,8 @@ const dmg = [
     'acceptance/ppu/stat_lyc_onoff',
     'acceptance/oam_dma/sources-GS',
     'acceptance/boot_div-dmgABCmgb',
+    'acceptance/boot_hwio-dmgABCmgb',
+    'acceptance/bits/unused_hwio-GS',
     'acceptance/serial/boot_sclk_align-dmgABCmgb',
     'acceptance/ppu/hblank_ly_scx_timing-GS',
     'acceptance/ppu/intr_1_2_timing-GS',
