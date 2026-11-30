@@ -31,16 +31,21 @@ function makeRom(program, vblankHandler = []) {
     return rom;
 }
 
-test('loading a cartridge restores the DMG LCD and interrupt state at entry', () => {
+test('loading a cartridge restores the DMG I/O state at entry', () => {
     const game = new GameBoy(canvas);
     const rom = makeRom([0x18, 0xfe]);
     function checkEntry() {
         assert.equal(game.cpu.pc, 0x100);
         assert.equal(game.cpu.f, rom[0x14d] === 0 ? 0x80 : 0xb0);
         assert.equal(game.cpu.ime, false);
+        assert.equal(game.mmu.readByte(0xff00), 0xcf, 'JOYP');
+        assert.equal(game.mmu.readByte(0xff05), 0, 'TIMA');
+        assert.equal(game.mmu.readByte(0xff06), 0, 'TMA');
+        assert.equal(game.mmu.readByte(0xff07), 0xf8, 'TAC');
         assert.equal(game.mmu.readByte(0xff40), 0x91, 'LCDC');
         assert.equal(game.mmu.readByte(0xff41), 0x85, 'STAT');
         assert.equal(game.mmu.readByte(0xff44), 0, 'LY');
+        assert.equal(game.mmu.readByte(0xff46), 0xff, 'DMA');
         assert.equal(game.mmu.readByte(0xff47), 0xfc, 'BGP');
         assert.equal(game.mmu.readByte(0xff0f), 0xe1, 'IF');
         assert.equal(game.mmu.readByte(0xffff), 0, 'IE');
@@ -54,7 +59,17 @@ test('loading a cartridge restores the DMG LCD and interrupt state at entry', ()
     assert.equal(game.mmu.readByte(0xff41), 0x86, 'the first visible scanline begins');
     runFirstFrame(game);
     game.stop();
+    game.mmu.writeByte(0xff00, 0xf0);
+    assert.equal(game.mmu.readByte(0xff00), 0xff, 'JOYP with neither button group selected');
+    game.mmu.writeByte(0xff00, 0x10);
+    assert.equal(game.mmu.readByte(0xff00), 0xdf, 'JOYP with only the action buttons selected');
+    game.mmu.writeByte(0xff00, 0x20);
+    assert.equal(game.mmu.readByte(0xff00), 0xef, 'JOYP with only the directions selected');
+    game.mmu.writeByte(0xff05, 0x12);
+    game.mmu.writeByte(0xff06, 0x34);
+    game.mmu.writeByte(0xff07, 0x07);
     game.mmu.writeByte(0xff40, 0);
+    game.mmu.writeByte(0xff46, 0xc0);
     game.mmu.writeByte(0xff0f, 0);
     game.mmu.writeByte(0xffff, 0x1f);
     rom[0x14d] = 0x12;

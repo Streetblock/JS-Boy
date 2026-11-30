@@ -26,6 +26,15 @@ function prepareDma(mmu, source = 0xc000, destination = 0x8000) {
     mmu.writeByte(source + 16, 0x43);
 }
 
+test('CGB reads unused TAC bits high', () => {
+    const { mmu } = loadCgb();
+    assert.equal(mmu.readByte(0xff07), 0xf8);
+    mmu.writeByte(0xff07, 0x05);
+    assert.equal(mmu.readByte(0xff07), 0xfd);
+    mmu.writeByte(0xff07, 0xf8);
+    assert.equal(mmu.readByte(0xff07), 0xf8);
+});
+
 test('HDMA waits for HBlank and halts the CPU for one 16-byte block', () => {
     const game = loadCgb();
     const { cpu, mmu, ppu } = game;

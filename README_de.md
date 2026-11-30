@@ -151,7 +151,7 @@ git -C /tmp/gb-test-roms checkout c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15
 JSBOY_TEST_ROMS=/tmp/gb-test-roms node --test tests/*.test.mjs
 ```
 
-Für die Timingtests zu OAM-DMA, LCD, STAT und zum DMG-Start (Taktteiler und serieller Takt) [Mooneye 31510e1](https://gekkio.fi/files/mooneye-test-suite/mts-20260714-0944-31510e1/mts-20260714-0944-31510e1.zip) entpacken.
+Für die Tests zu OAM-DMA, LCD, STAT, DMG-Starttiming und I/O-Registern [Mooneye 31510e1](https://gekkio.fi/files/mooneye-test-suite/mts-20260714-0944-31510e1/mts-20260714-0944-31510e1.zip) entpacken.
 `JSBOY_MOONEYE_ROMS` bezeichnet den Ordner, der `acceptance/` enthält.
 Für den CGB-Lauf setzt der Test das Cartridge-Flag und berechnet die Header-
 Prüfsumme im Arbeitsspeicher neu. Der DMG-Lauf nutzt die Originaldateien.
