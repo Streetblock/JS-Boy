@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import test from 'node:test';
 import { assertBlarggRamPassed, runTestCartridge } from './rom-fixture.mjs';
 
@@ -54,6 +54,40 @@ test('CGB PCM12 aligns the initial trigger and retrigger to the duty clock', t =
     assert.equal(mmu.readByte(0xff76), 0, 'aligned retrigger preserves phase and reaches step 7 after eight dots');
 });
 
+test('CGB APU clocks length on natural and written DIV falling edges at either CPU speed', t => {
+    const rom = new Uint8Array(32768);
+    rom[0x143] = 0xc0;
+    const game = runTestCartridge(t, rom);
+    const { mmu } = game;
+
+    function startPulse() {
+        mmu.writeByte(0xff26, 0);
+        mmu.writeByte(0xff04, 0);
+        mmu.writeByte(0xff26, 0x80);
+        mmu.writeByte(0xff11, 0x3f); // One length tick remaining.
+        mmu.writeByte(0xff12, 0x80);
+        mmu.writeByte(0xff14, 0xc0);
+    }
+
+    for (const doubleSpeed of [false, true]) {
+        game.doubleSpeed = doubleSpeed;
+        const halfPeriod = doubleSpeed ? 0x2000 : 0x1000;
+        startPulse();
+        mmu.writeByte(0xff04, 0xff);
+        assert.equal(mmu.readByte(0xff26) & 1, 1, 'resetting DIV while low does not clock length');
+        game.advanceComponents(halfPeriod * 2 - 4);
+        assert.equal(mmu.readByte(0xff26) & 1, 1, 'the rising edge does not clock length');
+        game.advanceComponents(4);
+        assert.equal(mmu.readByte(0xff26) & 1, 0, 'length expires on a natural falling edge');
+
+        startPulse();
+        game.advanceComponents(halfPeriod);
+        assert.equal(mmu.readByte(0xff26) & 1, 1);
+        mmu.writeByte(0xff04, 0xff);
+        assert.equal(mmu.readByte(0xff26) & 1, 0, 'resetting DIV while high clocks length');
+    }
+});
+
 for (const mode of ['CGB', 'CGB-DMG']) {
     test(`${mode} PCM12 holds the current pulse step after a duty write`, t => {
         const rom = new Uint8Array(32768);
@@ -62,6 +96,7 @@ for (const mode of ['CGB', 'CGB-DMG']) {
         const { mmu } = game;
         assert.equal(game.hardwareMode, mode);
         mmu.writeByte(0xff26, 0);
+        mmu.writeByte(0xff04, 0);
         mmu.writeByte(0xff26, 0x80);
 
         // Both pulses start with 75% duty. Their first step is high.
@@ -74,7 +109,7 @@ for (const mode of ['CGB', 'CGB-DMG']) {
             mmu.writeByte(period, 0xff); // Four dots per step.
             mmu.writeByte(control, 0xc7);
         }
-        game.advanceDots(14); // Two dots into the first step after startup.
+        game.advanceComponents(12); // The first step starts after the startup delay.
         assert.equal(mmu.readByte(0xff76), 0xa5);
 
         mmu.writeByte(0xff11, 0x3f); // 12.5% duty and one length tick remaining.
@@ -82,12 +117,12 @@ for (const mode of ['CGB', 'CGB-DMG']) {
         assert.equal(mmu.readByte(0xff11), 0x3f);
         assert.equal(mmu.readByte(0xff16), 0x3f);
         assert.equal(mmu.readByte(0xff76), 0xa5, 'both pulses hold the previous output');
-        game.advanceDots(2);
+        game.advanceComponents(4);
         assert.equal(mmu.readByte(0xff76), 0, 'the next step uses the new duty');
 
-        game.advanceDots(8192 - 16 - 2);
+        game.advanceComponents(8192 - 16 - 4);
         assert.equal(mmu.readByte(0xff26) & 3, 3);
-        game.advanceDots(2);
+        game.advanceComponents(4);
         assert.equal(mmu.readByte(0xff26) & 3, 0, 'the duty writes also loaded both length counters');
     });
 
@@ -99,6 +134,7 @@ for (const mode of ['CGB', 'CGB-DMG']) {
         assert.equal(game.hardwareMode, mode);
         assert.equal(mmu.readByte(0xff76), 0, 'the boot chime has decayed');
         mmu.writeByte(0xff26, 0);
+        mmu.writeByte(0xff04, 0);
         mmu.writeByte(0xff26, 0x80);
 
         // Both pulses have 50% duty and a 16-dot period per step.
@@ -184,13 +220,14 @@ for (const model of models) {
     test(`${model} initializes the boot sound registers and preserves wave RAM across APU power-off`, t => {
         const rom = new Uint8Array(32768);
         if (model === 'CGB') rom[0x143] = 0xc0;
-        const { mmu, apu } = runTestCartridge(t, rom);
+        const game = runTestCartridge(t, rom);
+        const { mmu } = game;
         const registers = [0xff11, 0xff12, 0xff24, 0xff25, 0xff26];
         assert.deepEqual(registers.map(address => mmu.readByte(address)), [0xbf, 0xf3, 0x77, 0xf3, 0xf1]);
         mmu.writeByte(0xff14, 0x40); // Enable the boot pulse's length counter without retriggering.
-        apu.step(63 * 16384); // 63 length clocks at 256 Hz.
+        game.advanceComponents(63 * 16384); // 63 length clocks at 256 Hz.
         assert.equal(mmu.readByte(0xff26) & 1, 1);
-        apu.step(16384);
+        game.advanceComponents(16384);
         assert.equal(mmu.readByte(0xff26) & 1, 0);
 
         mmu.writeByte(0xff26, 0x80);
@@ -217,7 +254,11 @@ for (const model of models) {
     test(`${model} length enable and retrigger on either side of the sequencer tick`, t => {
         const rom = new Uint8Array(32768);
         if (model === 'CGB') rom[0x143] = 0xc0;
-        const { mmu, apu } = runTestCartridge(t, rom);
+        const game = runTestCartridge(t, rom);
+        const { mmu } = game;
+        mmu.writeByte(0xff26, 0);
+        mmu.writeByte(0xff04, 0);
+        mmu.writeByte(0xff26, 0x80);
         const channels = [
             // Length, DAC and control registers for the two pulse channels, wave and noise.
             [0xff11, 0xff12, 0xff14],
@@ -230,10 +271,10 @@ for (const model of models) {
             mmu.writeByte(length, 0xff); // One length tick remaining.
             mmu.writeByte(control, 0x80);
         }
-        apu.step(8191); // One T-cycle before the first length clock.
+        game.advanceComponents(8188); // One machine cycle before the first length clock.
         for (const [, , control] of channels) mmu.writeByte(control, 0x40);
         assert.equal(mmu.readByte(0xff26), 0xff);
-        apu.step(1);
+        game.advanceComponents(4);
         assert.equal(mmu.readByte(0xff26), 0xf0);
 
         for (const [length, , control] of channels) {
@@ -242,20 +283,21 @@ for (const model of models) {
             mmu.writeByte(control, 0xc0); // Enable takes 1 to 0, then trigger reloads.
             mmu.writeByte(control, 0xc0); // Retrigger with a running counter.
         }
-        apu.step(62 * 16384);
+        game.advanceComponents(62 * 16384);
         assert.equal(mmu.readByte(0xff26), 0xff);
-        apu.step(16384);
+        game.advanceComponents(16384);
         assert.equal(mmu.readByte(0xff26), 0xf4); // 63 ticks for pulse and noise.
-        apu.step(191 * 16384);
+        game.advanceComponents(191 * 16384);
         assert.equal(mmu.readByte(0xff26), 0xf4);
-        apu.step(16384);
+        game.advanceComponents(16384);
         assert.equal(mmu.readByte(0xff26), 0xf0); // 255 ticks for wave.
     });
 
     test(`${model} sweep uses the trigger frequency for both overflow checks`, t => {
         const rom = new Uint8Array(32768);
         if (model === 'CGB') rom[0x143] = 0xc0;
-        const { mmu, apu } = runTestCartridge(t, rom);
+        const game = runTestCartridge(t, rom);
+        const { mmu } = game;
         mmu.writeByte(0xff26, 0);
         mmu.writeByte(0xff04, 0); // Start from a known divider phase.
         mmu.writeByte(0xff26, 0x80);
@@ -270,9 +312,9 @@ for (const model of models) {
         assert.equal(mmu.readByte(0xff26) & 1, 1, '0x555 + 0x2aa fits');
         mmu.writeByte(0xff13, 0);
         mmu.writeByte(0xff14, 0); // CPU writes change the pitch while the sweep keeps its shadow.
-        apu.step(3 * 8192 - 1); // Just before sequencer step 2.
+        game.advanceComponents(3 * 8192 - 4); // Just before sequencer step 2.
         assert.equal(mmu.readByte(0xff26) & 1, 1);
-        apu.step(1);
+        game.advanceComponents(4);
         assert.equal(mmu.readByte(0xff26) & 1, 0, 'second calculation overflows at the same tick');
     });
 
@@ -360,32 +402,38 @@ for (const model of models) {
     }
 }
 
-for (const channel of [1, 2]) {
-    for (const scenario of ['duty', 'duty_delay']) {
-        const name = `channel_${channel}_${scenario}`;
-        test(`SameSuite CGB ${name}`, { skip: !sameSuiteDirectory && 'Set JSBOY_SAMESUITE_ROMS to the directory containing apu/' }, t => {
-            const path = join(sameSuiteDirectory, 'apu', `channel_${channel}`, `${name}.gb`);
-            const rom = new Uint8Array(readFileSync(path));
-            const game = runTestCartridge(t, rom);
-            assert.equal(game.hardwareMode, 'CGB');
-            const { cpu, mmu } = game;
+const sameSuiteRoms = [
+    'channel_1/channel_1_duty',
+    'channel_1/channel_1_duty_delay',
+    'channel_2/channel_2_duty',
+    'channel_2/channel_2_duty_delay',
+    'div_write_trigger',
+    'div_write_trigger_10',
+];
 
-            const maxFrames = 600;
-            for (let frame = 0; frame < maxFrames; frame++) {
-                game.frame();
-                // SameSuite ends with LD B,B followed by HALT and a register signature.
-                if (!cpu.halted || mmu.readByte(cpu.pc - 2) !== 0x40 || mmu.readByte(cpu.pc - 1) !== 0x76) continue;
+for (const name of sameSuiteRoms) {
+    test(`SameSuite CGB ${basename(name)}`, { skip: !sameSuiteDirectory && 'Set JSBOY_SAMESUITE_ROMS to the directory containing apu/' }, t => {
+        const path = join(sameSuiteDirectory, 'apu', `${name}.gb`);
+        const rom = new Uint8Array(readFileSync(path));
+        const game = runTestCartridge(t, rom);
+        assert.equal(game.hardwareMode, 'CGB');
+        const { cpu, mmu } = game;
 
-                // Both scenarios store 16 rows of eight PCM reads starting at C000.
-                const samples = Array.from({ length: 16 }, (_, row) => {
-                    const address = 0xc000 + row * 8;
-                    const bytes = Array.from({ length: 8 }, (_, index) => mmu.readByte(address + index).toString(16).padStart(2, '0'));
-                    return `$${address.toString(16)}: ${bytes.join(' ')}`;
-                });
-                assert.deepEqual([cpu.b, cpu.c, cpu.d, cpu.e, cpu.h, cpu.l], [3, 5, 8, 13, 21, 34], samples.join('\n'));
-                return;
-            }
-            assert.fail(`No completion signature after ${maxFrames} frames (PC ${cpu.pc.toString(16)}).`);
-        });
-    }
+        const maxFrames = 600;
+        for (let frame = 0; frame < maxFrames; frame++) {
+            game.frame();
+            // SameSuite ends with LD B,B followed by HALT and a register signature.
+            if (!cpu.halted || mmu.readByte(cpu.pc - 2) !== 0x40 || mmu.readByte(cpu.pc - 1) !== 0x76) continue;
+
+            // These tests store 16 rows of eight register reads starting at C000.
+            const samples = Array.from({ length: 16 }, (_, row) => {
+                const address = 0xc000 + row * 8;
+                const bytes = Array.from({ length: 8 }, (_, index) => mmu.readByte(address + index).toString(16).padStart(2, '0'));
+                return `$${address.toString(16)}: ${bytes.join(' ')}`;
+            });
+            assert.deepEqual([cpu.b, cpu.c, cpu.d, cpu.e, cpu.h, cpu.l], [3, 5, 8, 13, 21, 34], samples.join('\n'));
+            return;
+        }
+        assert.fail(`No completion signature after ${maxFrames} frames (PC ${cpu.pc.toString(16)}).`);
+    });
 }

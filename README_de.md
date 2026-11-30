@@ -98,6 +98,7 @@ Juengere Verbesserungen:
 - CGB-VRAM-/WRAM-Banking
 - CGB-BG-/OBJ-Palettenregister
 - Schreibgeschützte PCM12- und PCM34-Register mit den Werten der vier Audiokanäle in beiden CGB-Modi
+- Fallende DIV-Flanken takten die Längenzähler, den Frequenz-Sweep und die Lautstärkehüllkurven
 - erste CGB-Palettenausgabe fuer Background und Sprites
 - separates Window-Line-Tracking fuer CGB
 - HBlank-DMA uebertraegt einen Block pro sichtbarem HBlank, General-Purpose-DMA haelt die CPU an
@@ -170,10 +171,9 @@ DMG-Kompatibilitätsmodus des CGB verwenden die Original-ROMs.
 JSBOY_MOONEYE_ROMS=/tmp/mts-20260714-0944-31510e1 node --test tests/mooneye-timing.test.mjs
 ```
 
-Für die CGB-Pulstests das [Test-ROM-Archiv v7.0](https://github.com/c-sp/game-boy-test-roms/releases/tag/v7.0)
+Für die CGB-Puls- und DIV-APU-Tests das [Test-ROM-Archiv v7.0](https://github.com/c-sp/game-boy-test-roms/releases/tag/v7.0)
 entpacken und `JSBOY_SAMESUITE_ROMS` auf den Ordner `same-suite` mit `apu/`
-setzen. Die Tests für das Tastverhältnis und den Zeitpunkt seiner Änderung
-verwenden die unveränderten [SameSuite-ROMs](https://github.com/LIJI32/SameSuite).
+setzen. Die Tests verwenden die unveränderten [SameSuite-ROMs](https://github.com/LIJI32/SameSuite).
 
 ```sh
 JSBOY_SAMESUITE_ROMS=/tmp/same-suite node --test tests/sound-registers.test.mjs
