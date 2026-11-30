@@ -235,7 +235,7 @@ document.addEventListener('DOMContentLoaded', () => {
         reader.onload = (loadEvent) => {
             const romData = new Uint8Array(loadEvent.target.result);
             try {
-                gameboyInstance?.stop();
+                gameboyInstance?.dispose();
             } catch {
                 // Keep the current session if its pending save could not be written.
                 return;
@@ -244,6 +244,8 @@ document.addEventListener('DOMContentLoaded', () => {
             screenSplash?.classList.add('hidden');
             gameboyInstance = new GameBoy(screen);
             gameboyInstance.loadRom(romData);
+            mutedIcon.classList.remove('hidden');
+            unmutedIcon.classList.add('hidden');
             romTitle.textContent = t('romLoaded', { name: file.name });
             gameboyInstance.run();
         };
