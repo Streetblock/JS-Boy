@@ -117,6 +117,32 @@ test('CGB noise startup timing depends on the prescaler and trigger phase', t =>
 });
 
 for (const mode of ['CGB', 'CGB-DMG']) {
+    test(`${mode} NR43 reloads the noise prescaler only on a counter tick`, t => {
+        const rom = new Uint8Array(32768);
+        if (mode === 'CGB') rom[0x143] = 0xc0;
+        const game = runTestCartridge(t, rom, { model: 'CGB' });
+        const { mmu } = game;
+        assert.equal(game.hardwareMode, mode);
+
+        // Counter 24 reloads at dot 204. Counter 25 clocks the LFSR and takes PCM low.
+        for (const [writeDot, nextClock] of [[204, 220], [208, 212]]) {
+            mmu.writeByte(0xff26, 0);
+            mmu.writeByte(0xff04, 0);
+            mmu.writeByte(0xff26, 0x80);
+            mmu.writeByte(0xff21, 0xf0);
+            mmu.writeByte(0xff22, 0x09); // Short LFSR with an 8-dot prescaler.
+            mmu.writeByte(0xff23, 0x80);
+
+            game.advanceComponents(writeDot);
+            mmu.writeByte(0xff22, 0x0a); // Double the prescaler period during playback.
+            assert.equal(mmu.readByte(0xff22), 0x0a);
+            game.advanceComponents(nextClock - writeDot - 4);
+            assert.equal(mmu.readByte(0xff77), 0xf0, `PCM still high after the write at dot ${writeDot}`);
+            game.advanceComponents(4);
+            assert.equal(mmu.readByte(0xff77), 0, `the next LFSR clock after the write at dot ${writeDot}`);
+        }
+    });
+
     test(`${mode} PCM12 holds the current pulse step after a duty write`, t => {
         const rom = new Uint8Array(32768);
         if (mode === 'CGB') rom[0x143] = 0xc0;
@@ -436,6 +462,7 @@ const sameSuiteRoms = [
     ['channel_2/channel_2_duty', 16],
     ['channel_2/channel_2_duty_delay', 16],
     ['channel_4/channel_4_delay', 4],
+    ['channel_4/channel_4_freq_change', 8],
     ['channel_4/channel_4_frequency_alignment', 18],
     ['div_write_trigger', 16],
     ['div_write_trigger_10', 16],
