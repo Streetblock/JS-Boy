@@ -65,8 +65,8 @@ To test the Game Boy Color's DMG compatibility mode, open
 selects the same console with `new GameBoy(canvas, { model: 'CGB' })`.
 This profile models the CPU and I/O registers at cartridge entry. The divider
 uses a fixed CGB A–E handoff phase. On hardware, the ROM header and palette
-input during boot can change this phase. Live PCM register output and automatic
-color palettes are still incomplete.
+input during boot can change this phase. Automatic color palettes are still
+incomplete.
 
 ## Controls
 
@@ -97,6 +97,7 @@ Recent improvements include:
 - CGB hardware mode scaffolding
 - CGB VRAM / WRAM banking
 - CGB BG / OBJ palette registers
+- Read-only PCM12 / PCM34 register output from the four audio channels in both CGB modes
 - initial CGB palette rendering for background and sprites
 - CGB window line tracking
 - HBlank DMA transfers one block per visible HBlank, and General Purpose DMA stalls the CPU
@@ -113,7 +114,7 @@ Known gaps and risks include:
 - VRAM DMA bus conflicts and speed-switch transition timing are approximate
 - MBC3 RTC support is basic, not fully hardware-accurate
 - some cartridge types are still unsupported
-- audio emulation is functional but not hardware-accurate
+- exact audio channel timing and revision-specific PCM read quirks are still incomplete
 
 ## UI Language Support
 

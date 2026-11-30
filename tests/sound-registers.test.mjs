@@ -18,6 +18,103 @@ function startWave(mmu) {
     mmu.writeByte(0xff1e, 0x87); // Period $7fc gives eight dots per sample.
 }
 
+test('DMG leaves both PCM registers unmapped', t => {
+    const { mmu } = runTestCartridge(t, new Uint8Array(32768));
+    for (const address of [0xff76, 0xff77]) {
+        assert.equal(mmu.readByte(address), 0xff);
+        mmu.writeByte(address, 0);
+        assert.equal(mmu.readByte(address), 0xff);
+    }
+});
+
+for (const mode of ['CGB', 'CGB-DMG']) {
+    test(`${mode} PCM12 follows pulse duty, envelope and channel length`, t => {
+        const rom = new Uint8Array(32768);
+        if (mode === 'CGB') rom[0x143] = 0xc0;
+        const game = runTestCartridge(t, rom, { model: 'CGB' });
+        const { mmu } = game;
+        assert.equal(game.hardwareMode, mode);
+        assert.equal(mmu.readByte(0xff76), 0, 'the boot chime has decayed');
+        mmu.writeByte(0xff26, 0);
+        mmu.writeByte(0xff26, 0x80);
+
+        // Both pulses have 50% duty and a 16-dot period per step.
+        mmu.writeByte(0xff11, 0x80);
+        mmu.writeByte(0xff12, 0x71); // Channel 1 starts at volume 7 and decays.
+        mmu.writeByte(0xff13, 0xfc);
+        mmu.writeByte(0xff14, 0x87);
+        mmu.writeByte(0xff16, 0xbf); // Channel 2 has one length tick remaining.
+        mmu.writeByte(0xff17, 0xc0);
+        mmu.writeByte(0xff18, 0xfc);
+        mmu.writeByte(0xff19, 0xc7);
+        assert.equal(mmu.readByte(0xff76), 0, 'both pulse outputs start at zero');
+
+        game.advanceComponents(4); // Observe each step just after its transition.
+        const readPulsePeriod = () => Array.from({ length: 8 }, () => {
+            game.advanceComponents(16);
+            return mmu.readByte(0xff76);
+        });
+        const initial = readPulsePeriod();
+        assert.deepEqual(initial.slice(0, 5), [0, 0, 0, 0, 0xc7], '50% duty rises on step five');
+        assert.deepEqual(new Set(initial.map(value => value & 15)), new Set([0, 7]));
+        assert.deepEqual(new Set(initial.map(value => value >> 4)), new Set([0, 12]));
+        mmu.writeByte(0xff76, 0xff);
+        assert.equal(mmu.readByte(0xff76), initial.at(-1), 'PCM12 ignores writes');
+
+        game.advanceComponents(65536); // One envelope tick and enough time for channel 2 to expire.
+        const later = readPulsePeriod();
+        assert.deepEqual(new Set(later), new Set([0, 6]));
+        mmu.writeByte(0xff12, 0); // Disable the channel 1 DAC.
+        assert.deepEqual(new Set(readPulsePeriod()), new Set([0]));
+    });
+
+    test(`${mode} PCM34 follows the wave latch and noise before the mixer`, t => {
+        const rom = new Uint8Array(32768);
+        if (mode === 'CGB') rom[0x143] = 0xc0;
+        const game = runTestCartridge(t, rom, { model: 'CGB' });
+        const { mmu } = game;
+        assert.equal(mmu.readByte(0xff77), 0);
+        mmu.writeByte(0xff26, 0);
+        mmu.writeByte(0xff26, 0x80);
+        startWave(mmu);
+        mmu.writeByte(0xff21, 0x90); // Constant noise volume 9.
+        mmu.writeByte(0xff22, 0x08); // Short LFSR, clocked every eight dots.
+        mmu.writeByte(0xff23, 0x80);
+        assert.equal(mmu.readByte(0xff77), 0, 'both outputs start at zero');
+
+        game.advanceComponents(16);
+        assert.equal(mmu.readByte(0xff77), 0x0f, 'first wave fetch plays the low nibble');
+        game.advanceComponents(8);
+        assert.equal(mmu.readByte(0xff77), 1, 'next wave fetch plays the following high nibble');
+        mmu.writeByte(0xff3f, 0xbc);
+        assert.equal(mmu.readByte(0xff77), 1, 'a RAM write leaves the current sample latched');
+        game.advanceComponents(8);
+        assert.equal(mmu.readByte(0xff77), 12, 'another fetch sees the new RAM byte');
+        mmu.writeByte(0xff1c, 0x40);
+        assert.equal(mmu.readByte(0xff77), 6, 'NR32 shifts the digital value right by one');
+        mmu.writeByte(0xff1c, 0x60);
+        assert.equal(mmu.readByte(0xff77), 3, 'NR32 shifts the digital value right by two');
+        mmu.writeByte(0xff1c, 0);
+        assert.equal(mmu.readByte(0xff77), 0, 'NR32 can mute the wave output');
+
+        for (let step = 0; step < 16 && mmu.readByte(0xff77) === 0; step++) game.advanceComponents(8);
+        assert.equal(mmu.readByte(0xff77), 0x90, 'the noise LFSR clocks volume into the high nibble');
+        mmu.writeByte(0xff1c, 0x20);
+        const mixed = mmu.readByte(0xff77);
+        mmu.writeByte(0xff24, 0x77);
+        mmu.writeByte(0xff25, 0xff);
+        assert.equal(mmu.readByte(0xff77), mixed, 'master volume and routing do not affect PCM');
+        mmu.writeByte(0xff77, 0xff);
+        assert.equal(mmu.readByte(0xff77), mixed, 'PCM34 ignores writes');
+
+        mmu.writeByte(0xff1a, 0);
+        assert.equal(mmu.readByte(0xff77), mixed & 0xf0, 'wave DAC off clears only its nibble');
+        mmu.writeByte(0xff26, 0);
+        assert.equal(mmu.readByte(0xff76), 0);
+        assert.equal(mmu.readByte(0xff77), 0);
+    });
+}
+
 for (const model of models) {
     test(`${model} initializes the boot sound registers and preserves wave RAM across APU power-off`, t => {
         const rom = new Uint8Array(32768);

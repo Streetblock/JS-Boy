@@ -66,7 +66,7 @@ Die API wählt dieselbe Konsole mit `new GameBoy(canvas, { model: 'CGB' })`.
 Das Profil bildet die CPU- und I/O-Register beim Start des ROMs nach. Der
 Taktteiler nutzt eine feste Startphase für CGB A–E. Auf der Hardware können
 der ROM-Header und die Palettenwahl beim Start diese Phase verschieben.
-Laufende PCM-Ausgabe und automatische Farbpaletten sind noch unvollständig.
+Automatische Farbpaletten sind noch unvollständig.
 
 ## Steuerung
 
@@ -97,6 +97,7 @@ Juengere Verbesserungen:
 - CGB-Hardware-Mode-Scaffolding
 - CGB-VRAM-/WRAM-Banking
 - CGB-BG-/OBJ-Palettenregister
+- Schreibgeschützte PCM12- und PCM34-Register mit den Werten der vier Audiokanäle in beiden CGB-Modi
 - erste CGB-Palettenausgabe fuer Background und Sprites
 - separates Window-Line-Tracking fuer CGB
 - HBlank-DMA uebertraegt einen Block pro sichtbarem HBlank, General-Purpose-DMA haelt die CPU an
@@ -113,7 +114,7 @@ Bekannte Luecken und Risiken:
 - Buskonflikte bei VRAM-DMA und der Uebergang beim Geschwindigkeitswechsel sind angenaehert
 - MBC3-RTC-Support ist grundlegend, aber nicht voll hardwaregenau
 - einige Cartridge-Typen sind weiterhin nicht unterstuetzt
-- Audio-Emulation funktioniert, ist aber nicht hardwaregenau
+- Exaktes Timing der Audiokanäle und revisionsabhängige PCM-Leseeffekte sind noch unvollständig
 
 ## UI-Sprachsupport
 
