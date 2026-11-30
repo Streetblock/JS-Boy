@@ -136,8 +136,8 @@ The UI entry points are:
 
 Run the regression tests with Node.js 24. Set `JSBOY_TEST_ROMS` to a local
 checkout of [Blargg's test ROMs](https://github.com/retrio/gb-test-roms)
-to include the instruction and memory timing checks and the sound register tests
-(`01-registers` and `11-regs after power`).
+to include the instruction and memory timing checks and the sound register and
+channel trigger tests (`01-registers`, `03-trigger` and `11-regs after power`).
 
 ```sh
 node --test tests/*.test.mjs

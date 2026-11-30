@@ -38,11 +38,49 @@ test('DMG initializes the boot sound registers and preserves wave RAM across APU
     assert.equal(mmu.readByte(0xff30), 0xc8);
 });
 
-for (const name of ['01-registers', '11-regs after power']) {
+test('DMG length enable and retrigger on either side of the sequencer tick', t => {
+    const rom = new Uint8Array(32768);
+    const { mmu, apu } = runTestCartridge(t, rom);
+    const channels = [
+        // Length, DAC and control registers for the two pulse channels, wave and noise.
+        [0xff11, 0xff12, 0xff14],
+        [0xff16, 0xff17, 0xff19],
+        [0xff1b, 0xff1a, 0xff1e],
+        [0xff20, 0xff21, 0xff23],
+    ];
+    for (const [length, dac, control] of channels) {
+        mmu.writeByte(dac, 0x80);
+        mmu.writeByte(length, 0xff); // One length tick remaining.
+        mmu.writeByte(control, 0x80);
+    }
+    apu.step(8191); // One T-cycle before the first length clock.
+    for (const [, , control] of channels) mmu.writeByte(control, 0x40);
+    assert.equal(mmu.readByte(0xff26), 0xff);
+    apu.step(1);
+    assert.equal(mmu.readByte(0xff26), 0xf0);
+
+    for (const [length, , control] of channels) {
+        mmu.writeByte(control, 0);
+        mmu.writeByte(length, 0xff);
+        mmu.writeByte(control, 0xc0); // Enable takes 1 to 0, then trigger reloads.
+        mmu.writeByte(control, 0xc0); // Retrigger with a running counter.
+    }
+    apu.step(62 * 16384);
+    assert.equal(mmu.readByte(0xff26), 0xff);
+    apu.step(16384);
+    assert.equal(mmu.readByte(0xff26), 0xf4); // 63 ticks for pulse and noise.
+    apu.step(191 * 16384);
+    assert.equal(mmu.readByte(0xff26), 0xf4);
+    apu.step(16384);
+    assert.equal(mmu.readByte(0xff26), 0xf0); // 255 ticks for wave.
+});
+
+for (const name of ['01-registers', '03-trigger', '11-regs after power']) {
     test(`Blargg DMG sound: ${name}`, { skip: !romDirectory && 'Set JSBOY_TEST_ROMS to the gb-test-roms checkout' }, t => {
         const path = join(romDirectory, 'dmg_sound', 'rom_singles', name + '.gb');
         const rom = new Uint8Array(readFileSync(path));
         const game = runTestCartridge(t, rom);
-        assertBlarggRamPassed(game);
+        // 03-trigger takes about 1,010 frames to time all four channels.
+        assertBlarggRamPassed(game, 1200);
     });
 }
