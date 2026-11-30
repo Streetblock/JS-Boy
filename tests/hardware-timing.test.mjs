@@ -29,7 +29,7 @@ test('the first EI takes effect after a second EI', () => {
     assert.equal(cpu.b, 0);
 });
 
-test('OAM DMA copies one byte per M-cycle and blocks CPU access outside HRAM', () => {
+test('OAM DMA copies one byte per M-cycle and blocks CPU access to the source bus', () => {
     const { game: { cpu, mmu } } = loadProgram();
     const routine = [0xe0, 0x46, 0xfa, 0x00, 0xc0, 0x77]; // LDH [DMA],A; LD A,[$c000]; LD [HL],A
     routine.forEach((byte, index) => mmu.writeByte(0xff80 + index, byte));
@@ -54,6 +54,26 @@ test('OAM DMA copies one byte per M-cycle and blocks CPU access outside HRAM', (
     assert.equal(mmu.readCpuByte(0xc000), 0xff);
     mmu.step(4);
     assert.equal(mmu.readCpuByte(0xc000), 0x51);
+});
+
+test('DMG keeps the other memory bus and I/O accessible during OAM DMA', () => {
+    const { game: { mmu } } = loadProgram([0x3c]);
+    mmu.writeByte(0xff40, 0);
+    mmu.writeByte(0x8000, 0x42);
+    mmu.writeByte(0xff46, 0x80);
+    mmu.step(8);
+    assert.equal(mmu.readCpuByte(0x100), 0x3c);
+    mmu.writeCpuByte(0xddff, 0x51);
+    assert.equal(mmu.readCpuByte(0xfdff), 0x51);
+    mmu.writeCpuByte(0xff42, 0x15);
+    assert.equal(mmu.readCpuByte(0xff42), 0x15);
+    assert.equal(mmu.readCpuByte(0xfe00), 0xff);
+
+    mmu.writeCpuByte(0xff46, 0xc0);
+    mmu.step(8);
+    assert.equal(mmu.readCpuByte(0x8000), 0x42);
+    assert.equal(mmu.readCpuByte(0x100), 0xff);
+    assert.equal(mmu.readCpuByte(0xddff), 0xff);
 });
 
 test('OAM DMA starts in the second M-cycle and a restart lets the previous copy finish one more byte', () => {
