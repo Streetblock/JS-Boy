@@ -28,6 +28,7 @@ async function browserFixture(t) {
 
     const storage = new Map();
     const window = new EventTarget();
+    window.location = new URL('http://localhost/');
     window.setTimeout = () => 0;
     const frames = new Map();
     let nextFrame = 0;

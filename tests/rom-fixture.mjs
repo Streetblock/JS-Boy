@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { GameBoy } from '../lib/emulator.js';
 
-export function runTestCartridge(t, rom) {
+export function runTestCartridge(t, rom, options) {
     const game = new GameBoy({
         getContext: () => ({
             createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
             putImageData() {},
         }),
-    });
+    }, options);
     // Battery-backed test cartridges use Web Storage even without a browser.
     const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
     const saves = new Map();

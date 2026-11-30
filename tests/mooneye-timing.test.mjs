@@ -45,6 +45,7 @@ const dmg = [
     'acceptance/ppu/vblank_stat_intr-GS',
 ];
 const cgb = [...common, 'misc/ppu/vblank_stat_intr-C'];
+const cgbDmg = ['misc/boot_regs-cgb'];
 
 function displayMessage(mmu) {
     // On failure Mooneye prints the assertion into bank zero of the BG tile map.
@@ -61,17 +62,19 @@ function displayMessage(mmu) {
     return rows.join(' / ');
 }
 
-for (const [model, paths] of Object.entries({ DMG: dmg, CGB: cgb })) {
+for (const [mode, paths] of Object.entries({ DMG: dmg, CGB: cgb, 'CGB-DMG': cgbDmg })) {
     for (const path of paths) {
-        test(`Mooneye ${model} ${path}`, { skip: !romDirectory && 'Set JSBOY_MOONEYE_ROMS to the extracted suite' }, t => {
+        test(`Mooneye ${mode} ${path}`, { skip: !romDirectory && 'Set JSBOY_MOONEYE_ROMS to the extracted suite' }, t => {
             const rom = new Uint8Array(readFileSync(join(romDirectory, path + '.gb')));
-            // These cartridges, including vblank_stat_intr-C, have a monochrome header.
-            // The normal ROM loader selects native CGB from the flag and its checksum.
-            if (model === 'CGB') {
+            if (mode === 'CGB') {
+                // Select native color mode for these tests with monochrome headers.
                 rom[0x143] = 0x80;
                 rom[0x14d] = rom.subarray(0x134, 0x14d).reduce((sum, byte) => (sum - byte - 1) & 0xff, 0);
             }
-            const game = runTestCartridge(t, rom);
+            // The original boot_regs-cgb header selects DMG compatibility on a CGB.
+            const options = mode === 'CGB-DMG' ? { model: 'CGB' } : undefined;
+            const game = runTestCartridge(t, rom, options);
+            assert.equal(game.hardwareMode, mode);
             const { cpu, mmu } = game;
             for (let frame = 0; frame < 600; frame++) {
                 game.frame();

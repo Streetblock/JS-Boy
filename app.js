@@ -229,6 +229,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     let latestRomReader;
+    const model = new URLSearchParams(window.location.search).get('model') === 'cgb' ? 'CGB' : 'auto';
     romInput.addEventListener('change', (event) => {
         const file = event.target.files[0];
         if (!file) {
@@ -256,7 +257,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             let nextGame;
             try {
-                nextGame = new GameBoy(screen);
+                nextGame = new GameBoy(screen, { model });
                 nextGame.loadRom(new Uint8Array(loadEvent.target.result));
             } catch (error) {
                 const message = error instanceof UnsupportedCartridgeError
