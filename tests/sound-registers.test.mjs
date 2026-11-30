@@ -6,6 +6,17 @@ import { assertBlarggRamPassed, runTestCartridge } from './rom-fixture.mjs';
 
 const romDirectory = process.env.JSBOY_TEST_ROMS;
 
+const wave = Array.from({ length: 16 }, (_, i) => (i << 4) | (15 - i));
+
+function startWave(mmu) {
+    mmu.writeByte(0xff1a, 0); // Restore ordinary CPU access before reloading the pattern.
+    wave.forEach((value, i) => mmu.writeByte(0xff30 + i, value));
+    mmu.writeByte(0xff1a, 0x80);
+    mmu.writeByte(0xff1c, 0x20);
+    mmu.writeByte(0xff1d, 0xfc);
+    mmu.writeByte(0xff1e, 0x87); // Period $7fc gives eight dots per sample.
+}
+
 test('DMG initializes the boot sound registers and preserves wave RAM across APU power-off', t => {
     const rom = new Uint8Array(32768);
     const { mmu, apu } = runTestCartridge(t, rom);
@@ -114,9 +125,59 @@ test('DMG clearing sweep negate disables channel 1 only after a subtraction', t 
     assert.equal(mmu.readByte(0xff26) & 1, 1);
 });
 
+test('DMG redirects active wave RAM accesses and holds the fetched sample', t => {
+    const rom = new Uint8Array(32768);
+    const { mmu, apu } = runTestCartridge(t, rom);
+    startWave(mmu);
+
+    apu.step(13);
+    assert.equal(apu.ch3.getSample(), -1, 'digital zero until the first fetch');
+    apu.step(1);
+    assert.equal(apu.ch3.getSample(), 1, 'first fetch plays the low nibble of byte 0');
+
+    apu.step(8); // Byte 1 is fetched at dot 22. The DMG access window spans two dots.
+    assert.equal(mmu.readByte(0xff3f), wave[1]);
+    mmu.writeByte(0xff3f, 0xa5);
+    assert.equal(apu.ch3.getSample(), 1 / 7.5 - 1, 'the high nibble stays latched after the write');
+    apu.step(1);
+    assert.equal(mmu.readByte(0xff30), 0xa5);
+    apu.step(1);
+    assert.equal(mmu.readByte(0xff3f), 0xff);
+    mmu.writeByte(0xff3f, 0xbc);
+    apu.step(6); // Dot 30 fetches the new low nibble of the same byte.
+    assert.equal(apu.ch3.getSample(), 5 / 7.5 - 1);
+    mmu.writeByte(0xff1e, 0x87);
+    assert.equal(apu.ch3.getSample(), 10 / 7.5 - 1, 'retrigger plays the buffered high nibble');
+
+    mmu.writeByte(0xff1a, 0);
+    assert.equal(mmu.readByte(0xff31), 0xa5);
+    assert.equal(mmu.readByte(0xff3f), wave[15]);
+});
+
+test('DMG retrigger copies wave RAM only just before a fetch', t => {
+    const rom = new Uint8Array(32768);
+    const { mmu, apu } = runTestCartridge(t, rom);
+    for (const [dots, dmgPrefix] of [
+        [36, [wave[2]]],         // Two dots before fetching byte 2.
+        [100, wave.slice(4, 8)], // Two dots before fetching byte 6.
+        [98, []],                // Four dots before the same fetch.
+    ]) {
+        startWave(mmu);
+        apu.step(dots);
+        mmu.writeByte(0xff1e, 0x87);
+        mmu.writeByte(0xff1a, 0);
+        const expected = wave.slice();
+        expected.splice(0, dmgPrefix.length, ...dmgPrefix);
+        const actual = wave.map((_, i) => mmu.readByte(0xff30 + i));
+        assert.deepEqual(actual, expected, `retrigger at dot ${dots}`);
+    }
+});
+
 for (const name of [
-    '01-registers', '03-trigger', '04-sweep', '05-sweep details',
-    '06-overflow on trigger', '07-len sweep period sync', '11-regs after power',
+    '01-registers', '02-len ctr', '03-trigger', '04-sweep', '05-sweep details',
+    '06-overflow on trigger', '07-len sweep period sync', '08-len ctr during power',
+    '09-wave read while on', '10-wave trigger while on', '11-regs after power',
+    '12-wave write while on',
 ]) {
     test(`Blargg DMG sound: ${name}`, { skip: !romDirectory && 'Set JSBOY_TEST_ROMS to the gb-test-roms checkout' }, t => {
         const path = join(romDirectory, 'dmg_sound', 'rom_singles', name + '.gb');

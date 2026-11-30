@@ -136,8 +136,7 @@ Die UI-Einstiegspunkte sind:
 
 Die Regressionstests laufen unter Node.js 24. Setze `JSBOY_TEST_ROMS` auf einen
 lokalen Checkout von [Blarggs Test-ROMs](https://github.com/retrio/gb-test-roms),
-um das Befehls- und Speicher-Timing, die Soundregister, die Kanaltrigger und
-den Frequenz-Sweep von Kanal 1 zu testen (Blargg-Soundtests 01, 03–07 und 11).
+um das Befehls- und Speicher-Timing und alle zwölf DMG-Sound-ROMs zu prüfen.
 
 ```sh
 node --test tests/*.test.mjs
