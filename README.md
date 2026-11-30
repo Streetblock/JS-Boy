@@ -77,8 +77,8 @@ Recent improvements include:
 - `ADD SP, r8` (`0xE8`) implemented
 - delayed `EI` / IME enable behavior
 - HALT bug handling for pending interrupts
-- Serial interrupt vector support
-- basic serial transfer registers (`FF01` / `FF02`)
+- serial transfers shift one bit per clock and request an interrupt after eight bits. Native CGB mode also supports fast transfers
+- with the link port disconnected, internal-clock transfers receive `$FF` and external-clock transfers wait
 - basic MBC3 RTC register support
 - MBC3 RTC persistence across reloads
 - timer register synchronization
@@ -152,7 +152,7 @@ git -C /tmp/gb-test-roms checkout c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15
 JSBOY_TEST_ROMS=/tmp/gb-test-roms node --test tests/*.test.mjs
 ```
 
-For OAM DMA, LCD and STAT timing, extract [Mooneye 31510e1](https://gekkio.fi/files/mooneye-test-suite/mts-20260714-0944-31510e1/mts-20260714-0944-31510e1.zip) and point
+For OAM DMA, LCD, STAT and DMG boot timing (divider and serial clock), extract [Mooneye 31510e1](https://gekkio.fi/files/mooneye-test-suite/mts-20260714-0944-31510e1/mts-20260714-0944-31510e1.zip) and point
 `JSBOY_MOONEYE_ROMS` at the directory containing `acceptance/`.
 The CGB test run sets the cartridge flag and recomputes its header checksum
 in memory to select native color mode. The DMG run uses the original bytes.
