@@ -75,7 +75,49 @@ test('DMG length enable and retrigger on either side of the sequencer tick', t =
     assert.equal(mmu.readByte(0xff26), 0xf0); // 255 ticks for wave.
 });
 
-for (const name of ['01-registers', '03-trigger', '11-regs after power']) {
+test('DMG sweep uses the trigger frequency for both overflow checks', t => {
+    const rom = new Uint8Array(32768);
+    const { mmu, apu } = runTestCartridge(t, rom);
+    mmu.writeByte(0xff26, 0);
+    mmu.writeByte(0xff04, 0); // Start from a known divider phase.
+    mmu.writeByte(0xff26, 0x80);
+    mmu.writeByte(0xff12, 0x08); // Channel 1 DAC on.
+    mmu.writeByte(0xff10, 0x11); // Add half of the current frequency each sweep tick.
+    mmu.writeByte(0xff13, 0x56);
+    mmu.writeByte(0xff14, 0x85);
+    assert.equal(mmu.readByte(0xff26) & 1, 0, '0x556 overflows on trigger');
+
+    mmu.writeByte(0xff13, 0x55);
+    mmu.writeByte(0xff14, 0x85);
+    assert.equal(mmu.readByte(0xff26) & 1, 1, '0x555 + 0x2aa fits');
+    mmu.writeByte(0xff13, 0);
+    mmu.writeByte(0xff14, 0); // CPU writes change the pitch while the sweep keeps its shadow.
+    apu.step(3 * 8192 - 1); // Just before sequencer step 2.
+    assert.equal(mmu.readByte(0xff26) & 1, 1);
+    apu.step(1);
+    assert.equal(mmu.readByte(0xff26) & 1, 0, 'second calculation overflows at the same tick');
+});
+
+test('DMG clearing sweep negate disables channel 1 only after a subtraction', t => {
+    const rom = new Uint8Array(32768);
+    const { mmu } = runTestCartridge(t, rom);
+    mmu.writeByte(0xff12, 0x08);
+    mmu.writeByte(0xff10, 0x19); // Subtract, shift 1.
+    mmu.writeByte(0xff14, 0x84); // Trigger performs a subtraction, even before the first tick.
+    assert.equal(mmu.readByte(0xff26) & 1, 1);
+    mmu.writeByte(0xff10, 0x11);
+    assert.equal(mmu.readByte(0xff26) & 1, 0);
+
+    mmu.writeByte(0xff10, 0x18); // Subtract, shift 0.
+    mmu.writeByte(0xff14, 0x84); // Retrigger clears the history; shift 0 skips the calculation.
+    mmu.writeByte(0xff10, 0x10);
+    assert.equal(mmu.readByte(0xff26) & 1, 1);
+});
+
+for (const name of [
+    '01-registers', '03-trigger', '04-sweep', '05-sweep details',
+    '06-overflow on trigger', '07-len sweep period sync', '11-regs after power',
+]) {
     test(`Blargg DMG sound: ${name}`, { skip: !romDirectory && 'Set JSBOY_TEST_ROMS to the gb-test-roms checkout' }, t => {
         const path = join(romDirectory, 'dmg_sound', 'rom_singles', name + '.gb');
         const rom = new Uint8Array(readFileSync(path));
