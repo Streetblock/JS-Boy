@@ -1,6 +1,7 @@
 import {
     configureEmulatorHooks,
     GameBoy,
+    UnsupportedCartridgeError,
     getCurrentRomChecksum,
     resetDebugOpcodes,
 } from './lib/emulator.js';
@@ -30,6 +31,8 @@ const TRANSLATIONS = {
         romLoadedPrefix: 'Geladen:',
         romLoaded: 'Geladen: {name}',
         noRomLoaded: 'Keine ROM geladen!',
+        romLoadError: '„{name}“ konnte nicht geladen werden.',
+        romUnsupported: '„{name}“ verwendet einen nicht unterstützten Cartridge-Typ ({type}).',
         loadRomFirst: 'Zuerst ROM laden!',
         saveExported: 'Save exportiert!',
         saveImported: 'Spielstand importiert.',
@@ -65,6 +68,8 @@ const TRANSLATIONS = {
         romLoadedPrefix: 'Loaded:',
         romLoaded: 'Loaded: {name}',
         noRomLoaded: 'No ROM loaded!',
+        romLoadError: 'Could not load “{name}”.',
+        romUnsupported: '“{name}” uses an unsupported cartridge type ({type}).',
         loadRomFirst: 'Load a ROM first!',
         saveExported: 'Save exported!',
         saveImported: 'Save imported.',
@@ -223,6 +228,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    let latestRomReader;
     romInput.addEventListener('change', (event) => {
         const file = event.target.files[0];
         if (!file) {
@@ -232,18 +238,38 @@ document.addEventListener('DOMContentLoaded', () => {
         romInput.value = '';
         const reader = new FileReader();
 
+        latestRomReader = reader;
+        reader.onerror = () => {
+            if (reader !== latestRomReader) return;
+            latestRomReader = null;
+            setSaveStatus(t('romLoadError', { name: file.name }));
+        };
         reader.onload = (loadEvent) => {
-            const romData = new Uint8Array(loadEvent.target.result);
+            if (reader !== latestRomReader) return;
+            latestRomReader = null;
             try {
-                gameboyInstance?.dispose();
+                // Reloading the same ROM must see the running game's latest save.
+                gameboyInstance?.flushSave();
             } catch {
-                // Keep the current session if its pending save could not be written.
+                return; // The mapper reports the write error and keeps the save pending.
+            }
+
+            let nextGame;
+            try {
+                nextGame = new GameBoy(screen);
+                nextGame.loadRom(new Uint8Array(loadEvent.target.result));
+            } catch (error) {
+                const message = error instanceof UnsupportedCartridgeError
+                    ? t('romUnsupported', { name: file.name, type: error.cartridgeType })
+                    : t('romLoadError', { name: file.name });
+                setSaveStatus(message);
                 return;
             }
+
+            gameboyInstance?.dispose();
+            gameboyInstance = nextGame;
             resetDebugOpcodes();
             screenSplash?.classList.add('hidden');
-            gameboyInstance = new GameBoy(screen);
-            gameboyInstance.loadRom(romData);
             mutedIcon.classList.remove('hidden');
             unmutedIcon.classList.add('hidden');
             romTitle.textContent = t('romLoaded', { name: file.name });
