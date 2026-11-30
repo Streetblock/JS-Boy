@@ -132,6 +132,20 @@ The UI entry points are:
 - [style.css](./style.css)
 - [app.js](./app.js)
 
+## Tests
+
+Run the regression tests with Node.js 24. Set `JSBOY_TEST_ROMS` to a local
+checkout of [Blargg's test ROMs](https://github.com/retrio/gb-test-roms)
+to include the instruction and memory timing checks.
+
+```sh
+node --test tests/*.test.mjs
+
+git clone https://github.com/retrio/gb-test-roms.git /tmp/gb-test-roms
+git -C /tmp/gb-test-roms checkout c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15
+JSBOY_TEST_ROMS=/tmp/gb-test-roms node --test tests/*.test.mjs
+```
+
 ## License
 
 No license has been added yet.
