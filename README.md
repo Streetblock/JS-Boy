@@ -99,6 +99,7 @@ Recent improvements include:
 - CGB BG / OBJ palette registers
 - Read-only PCM12 / PCM34 register output from the four audio channels in both CGB modes
 - DIV falling edges clock the audio length counters, sweep and volume envelopes
+- CGB noise timing uses a prescaler and a 14-bit frequency counter
 - initial CGB palette rendering for background and sprites
 - CGB window line tracking
 - HBlank DMA transfers one block per visible HBlank, and General Purpose DMA stalls the CPU
@@ -170,7 +171,7 @@ in memory. The DMG and CGB DMG compatibility runs use the original ROM bytes.
 JSBOY_MOONEYE_ROMS=/tmp/mts-20260714-0944-31510e1 node --test tests/mooneye-timing.test.mjs
 ```
 
-For the CGB pulse and DIV-APU timing tests, extract [the v7.0 test ROM archive](https://github.com/c-sp/game-boy-test-roms/releases/tag/v7.0)
+For the CGB pulse, noise and DIV-APU timing tests, extract [the v7.0 test ROM archive](https://github.com/c-sp/game-boy-test-roms/releases/tag/v7.0)
 and point `JSBOY_SAMESUITE_ROMS` at the `same-suite` directory containing `apu/`.
 The tests use the unmodified [SameSuite](https://github.com/LIJI32/SameSuite) ROMs.
 

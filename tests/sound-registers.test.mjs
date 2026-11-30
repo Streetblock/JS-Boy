@@ -88,6 +88,34 @@ test('CGB APU clocks length on natural and written DIV falling edges at either C
     }
 });
 
+test('CGB noise startup timing depends on the prescaler and trigger phase', t => {
+    const rom = new Uint8Array(32768);
+    rom[0x143] = 0xc0;
+    const game = runTestCartridge(t, rom);
+    const { mmu } = game;
+
+    // Both NR43 values select a 16-dot LFSR period. Only the first uses a nonzero divisor.
+    for (const [nr43, phaseOffset, firstHigh] of [
+        [0x09, 0, 116], [0x09, 4, 112],
+        [0x18, 0, 112], [0x18, 4, 112],
+    ]) {
+        mmu.writeByte(0xff26, 0);
+        mmu.writeByte(0xff26, 0x80);
+        game.advanceComponents(40 + phaseOffset);
+        mmu.writeByte(0xff21, 0xf0);
+        game.advanceComponents(20);
+        mmu.writeByte(0xff22, nr43);
+        game.advanceComponents(20);
+        mmu.writeByte(0xff23, 0x80);
+
+        const context = `NR43=${nr43.toString(16)}, phase offset ${phaseOffset}`;
+        game.advanceComponents(firstHigh - 4);
+        assert.equal(mmu.readByte(0xff77), 0, context);
+        game.advanceComponents(4);
+        assert.equal(mmu.readByte(0xff77), 0xf0, context);
+    }
+});
+
 for (const mode of ['CGB', 'CGB-DMG']) {
     test(`${mode} PCM12 holds the current pulse step after a duty write`, t => {
         const rom = new Uint8Array(32768);
@@ -403,15 +431,17 @@ for (const model of models) {
 }
 
 const sameSuiteRoms = [
-    'channel_1/channel_1_duty',
-    'channel_1/channel_1_duty_delay',
-    'channel_2/channel_2_duty',
-    'channel_2/channel_2_duty_delay',
-    'div_write_trigger',
-    'div_write_trigger_10',
+    ['channel_1/channel_1_duty', 16],
+    ['channel_1/channel_1_duty_delay', 16],
+    ['channel_2/channel_2_duty', 16],
+    ['channel_2/channel_2_duty_delay', 16],
+    ['channel_4/channel_4_delay', 4],
+    ['channel_4/channel_4_frequency_alignment', 18],
+    ['div_write_trigger', 16],
+    ['div_write_trigger_10', 16],
 ];
 
-for (const name of sameSuiteRoms) {
+for (const [name, resultRows] of sameSuiteRoms) {
     test(`SameSuite CGB ${basename(name)}`, { skip: !sameSuiteDirectory && 'Set JSBOY_SAMESUITE_ROMS to the directory containing apu/' }, t => {
         const path = join(sameSuiteDirectory, 'apu', `${name}.gb`);
         const rom = new Uint8Array(readFileSync(path));
@@ -425,8 +455,8 @@ for (const name of sameSuiteRoms) {
             // SameSuite ends with LD B,B followed by HALT and a register signature.
             if (!cpu.halted || mmu.readByte(cpu.pc - 2) !== 0x40 || mmu.readByte(cpu.pc - 1) !== 0x76) continue;
 
-            // These tests store 16 rows of eight register reads starting at C000.
-            const samples = Array.from({ length: 16 }, (_, row) => {
+            // These tests store rows of eight register reads starting at C000.
+            const samples = Array.from({ length: resultRows }, (_, row) => {
                 const address = 0xc000 + row * 8;
                 const bytes = Array.from({ length: 8 }, (_, index) => mmu.readByte(address + index).toString(16).padStart(2, '0'));
                 return `$${address.toString(16)}: ${bytes.join(' ')}`;
