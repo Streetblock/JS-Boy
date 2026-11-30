@@ -50,8 +50,10 @@ test('OAM DMA copies one byte per M-cycle and blocks CPU access outside HRAM', (
     assert.equal(mmu.isOamDmaActive(), true);
     assert.equal(mmu.memory[0xfe9f], 0);
     mmu.step(4);
-    assert.equal(mmu.isOamDmaActive(), false);
     assert.equal(mmu.memory[0xfe9f], 0x52);
+    assert.equal(mmu.readCpuByte(0xc000), 0xff);
+    mmu.step(4);
+    assert.equal(mmu.readCpuByte(0xc000), 0x51);
 });
 
 test('OAM DMA starts in the second M-cycle and a restart lets the previous copy finish one more byte', () => {
@@ -129,4 +131,27 @@ test('pushing the high return-address byte to IE can cancel interrupt dispatch',
     assert.equal(mmu.readByte(0xfffe), 0x35);
     assert.equal(mmu.readByte(0xff0f) & 0x1f, 4);
     assert.equal(cpu.ime, false);
+});
+
+test('offscreen sprites use OAM slots and a visible window and sprite extend the transfer', () => {
+    const { game: { mmu, ppu } } = loadProgram();
+    mmu.writeByte(0xff40, 0);
+    for (let i = 0; i < 11; i++) {
+        mmu.writeByte(0xfe00 + 4 * i, 16);
+        mmu.writeByte(0xfe01 + 4 * i, i === 10 ? 8 : 168);
+    }
+    mmu.writeByte(0xff4b, 167); // Window starts immediately beyond the right edge.
+    mmu.writeByte(0xff40, 0xb3);
+    ppu.step(77);
+    assert.equal(ppu.mode, 3);
+    ppu.step(172);
+    assert.equal(ppu.mode, 0); // The eleventh sprite was not selected.
+
+    mmu.writeByte(0xfe00, 0); // Free a slot for the sprite at screen x=0.
+    mmu.writeByte(0xff4b, 7); // Window starts at screen x=0.
+    ppu.step(204 + 80);
+    ppu.step(172 + 6 + 11 - 1);
+    assert.equal(ppu.mode, 3);
+    ppu.step(1);
+    assert.equal(ppu.mode, 0);
 });
