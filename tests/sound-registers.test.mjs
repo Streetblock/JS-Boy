@@ -5,6 +5,7 @@ import test from 'node:test';
 import { assertBlarggRamPassed, runTestCartridge } from './rom-fixture.mjs';
 
 const romDirectory = process.env.JSBOY_TEST_ROMS;
+const sameSuiteDirectory = process.env.JSBOY_SAMESUITE_ROMS;
 const models = ['DMG', 'CGB'];
 
 const wave = Array.from({ length: 16 }, (_, i) => (i << 4) | (15 - i));
@@ -25,6 +26,32 @@ test('DMG leaves both PCM registers unmapped', t => {
         mmu.writeByte(address, 0);
         assert.equal(mmu.readByte(address), 0xff);
     }
+});
+
+test('CGB PCM12 aligns the initial trigger and retrigger to the duty clock', t => {
+    const rom = new Uint8Array(32768);
+    rom[0x143] = 0xc0;
+    const game = runTestCartridge(t, rom);
+    const { mmu } = game;
+    mmu.writeByte(0xff26, 0);
+    mmu.writeByte(0xff26, 0x80);
+    mmu.writeByte(0xff11, 0xc0); // 75% duty, high on steps 1–6.
+    mmu.writeByte(0xff12, 0x80);
+    mmu.writeByte(0xff13, 0xff); // Four dots per step.
+
+    game.advanceDots(2);
+    mmu.writeByte(0xff14, 0x87);
+    game.advanceDots(12);
+    assert.equal(mmu.readByte(0xff76), 0);
+    game.advanceDots(2);
+    assert.equal(mmu.readByte(0xff76), 8, 'unaligned initial trigger rises after 14 dots');
+
+    game.advanceDots(20); // Step 6, aligned to the duty clock.
+    mmu.writeByte(0xff14, 0x87);
+    game.advanceDots(6);
+    assert.equal(mmu.readByte(0xff76), 8);
+    game.advanceDots(2);
+    assert.equal(mmu.readByte(0xff76), 0, 'aligned retrigger preserves phase and reaches step 7 after eight dots');
 });
 
 for (const mode of ['CGB', 'CGB-DMG']) {
@@ -49,15 +76,17 @@ for (const mode of ['CGB', 'CGB-DMG']) {
         mmu.writeByte(0xff19, 0xc7);
         assert.equal(mmu.readByte(0xff76), 0, 'both pulse outputs start at zero');
 
-        game.advanceComponents(4); // Observe each step just after its transition.
+        game.advanceComponents(84); // Four dots before the fifth step, including the startup delay.
+        assert.equal(mmu.readByte(0xff76), 0, 'both outputs stay low until the fifth step');
+        game.advanceComponents(4);
+        assert.equal(mmu.readByte(0xff76), 0xc7, '50% duty rises on step five');
+
         const readPulsePeriod = () => Array.from({ length: 8 }, () => {
             game.advanceComponents(16);
             return mmu.readByte(0xff76);
         });
         const initial = readPulsePeriod();
-        assert.deepEqual(initial.slice(0, 5), [0, 0, 0, 0, 0xc7], '50% duty rises on step five');
-        assert.deepEqual(new Set(initial.map(value => value & 15)), new Set([0, 7]));
-        assert.deepEqual(new Set(initial.map(value => value >> 4)), new Set([0, 12]));
+        assert.deepEqual(initial, [0xc7, 0xc7, 0xc7, 0, 0, 0, 0, 0xc7]);
         mmu.writeByte(0xff76, 0xff);
         assert.equal(mmu.readByte(0xff76), initial.at(-1), 'PCM12 ignores writes');
 
@@ -293,4 +322,30 @@ for (const model of models) {
             assertBlarggRamPassed(game, 1200);
         });
     }
+}
+
+for (const channel of [1, 2]) {
+    const name = `channel_${channel}_duty`;
+    test(`SameSuite CGB ${name}`, { skip: !sameSuiteDirectory && 'Set JSBOY_SAMESUITE_ROMS to the directory containing apu/' }, t => {
+        const path = join(sameSuiteDirectory, 'apu', `channel_${channel}`, `${name}.gb`);
+        const rom = new Uint8Array(readFileSync(path));
+        const game = runTestCartridge(t, rom);
+        assert.equal(game.hardwareMode, 'CGB');
+        const { cpu, mmu } = game;
+
+        const maxFrames = 600;
+        for (let frame = 0; frame < maxFrames; frame++) {
+            game.frame();
+            // SameSuite finishes with LD B,B followed by HALT and a register signature.
+            if (!cpu.halted || mmu.readByte(cpu.pc - 2) !== 0x40 || mmu.readByte(cpu.pc - 1) !== 0x76) continue;
+
+            const samples = Array.from({ length: 4 }, (_, duty) => {
+                const row = Array.from({ length: 32 }, (_, index) => mmu.readByte(0xc000 + duty * 32 + index).toString(16).padStart(2, '0'));
+                return `Duty ${duty}: ${row.join(' ')}`;
+            });
+            assert.deepEqual([cpu.b, cpu.c, cpu.d, cpu.e, cpu.h, cpu.l], [3, 5, 8, 13, 21, 34], samples.join('\n'));
+            return;
+        }
+        assert.fail(`No completion signature after ${maxFrames} frames (PC ${cpu.pc.toString(16)}).`);
+    });
 }

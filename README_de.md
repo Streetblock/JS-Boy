@@ -170,6 +170,14 @@ DMG-Kompatibilitätsmodus des CGB verwenden die Original-ROMs.
 JSBOY_MOONEYE_ROMS=/tmp/mts-20260714-0944-31510e1 node --test tests/mooneye-timing.test.mjs
 ```
 
+Für die CGB-Pulstests das [Test-ROM-Archiv v7.0](https://github.com/c-sp/game-boy-test-roms/releases/tag/v7.0)
+entpacken und `JSBOY_SAMESUITE_ROMS` auf den Ordner `same-suite` mit `apu/`
+setzen. Beide Tests verwenden die unveränderten [SameSuite-ROMs](https://github.com/LIJI32/SameSuite).
+
+```sh
+JSBOY_SAMESUITE_ROMS=/tmp/same-suite node --test tests/sound-registers.test.mjs
+```
+
 ## Lizenz
 
 Aktuell wurde noch keine Lizenz hinzugefuegt.
