@@ -91,7 +91,7 @@ Recent improvements include:
 - CGB BG / OBJ palette registers
 - initial CGB palette rendering for background and sprites
 - CGB window line tracking
-- pragmatic HDMA simplification for better stability in affected games
+- HBlank DMA transfers one block per visible HBlank, and General Purpose DMA stalls the CPU
 
 ## Known Limitations
 
@@ -102,7 +102,7 @@ Known gaps and risks include:
 - compatibility is still incomplete across commercial ROMs
 - PPU and DMA timing are improved, but still simplified
 - CGB support is experimental and still inaccurate in several hardware details
-- HDMA currently favors stability over hardware accuracy
+- VRAM DMA bus conflicts and speed-switch transition timing are approximate
 - MBC3 RTC support is basic, not fully hardware-accurate
 - some cartridge types are still unsupported
 - audio emulation is functional but not hardware-accurate
@@ -136,6 +136,20 @@ The UI entry points are:
 - [index.html](./index.html)
 - [style.css](./style.css)
 - [app.js](./app.js)
+
+## Tests
+
+Run the regression tests with Node.js 24. Set `JSBOY_TEST_ROMS` to a local
+checkout of [Blargg's test ROMs](https://github.com/retrio/gb-test-roms)
+to include the instruction and memory timing checks.
+
+```sh
+node --test tests/*.test.mjs
+
+git clone https://github.com/retrio/gb-test-roms.git /tmp/gb-test-roms
+git -C /tmp/gb-test-roms checkout c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15
+JSBOY_TEST_ROMS=/tmp/gb-test-roms node --test tests/*.test.mjs
+```
 
 ## License
 

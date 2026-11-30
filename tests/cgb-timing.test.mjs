@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { GameBoy } from '../lib/emulator.js';
+
+function loadCgb(program = []) {
+    const game = new GameBoy({
+        getContext: () => ({
+            createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+            putImageData() {},
+        }),
+    });
+    const rom = new Uint8Array(32768);
+    rom[0x143] = 0x80;
+    rom.set(program, 0x100);
+    game.loadRom(rom);
+    game.isRunning = true;
+    return game;
+}
+
+function prepareDma(mmu, source = 0xc000, destination = 0x8000) {
+    mmu.writeByte(0xff51, source >> 8);
+    mmu.writeByte(0xff52, source & 0xff);
+    mmu.writeByte(0xff53, destination >> 8);
+    mmu.writeByte(0xff54, destination & 0xff);
+    mmu.writeByte(source, 0x42);
+    mmu.writeByte(source + 16, 0x43);
+}
+
+test('HDMA waits for HBlank and halts the CPU for one 16-byte block', () => {
+    const game = loadCgb();
+    const { cpu, mmu, ppu } = game;
+    prepareDma(mmu);
+    mmu.writeByte(0xff4f, 1);
+    mmu.writeByte(0xff55, 0x81);
+    assert.equal(mmu.readByte(0xff55), 1);
+    assert.equal(mmu.readVramBankByte(0x8000, 1), 0);
+
+    game.frame(252);
+    assert.equal(ppu.mode, 0);
+    assert.equal(mmu.readVramBankByte(0x8000, 1), 0);
+    const pc = cpu.pc;
+    game.frame(32);
+    assert.equal(cpu.pc, pc);
+    assert.equal(mmu.readByte(0xff55), 0);
+    assert.equal(mmu.readVramBankByte(0x8000, 0), 0);
+    assert.equal(mmu.readVramBankByte(0x8000, 1), 0x42);
+    assert.equal(mmu.readVramBankByte(0x8010, 1), 0);
+    game.frame(4);
+    assert.equal(cpu.pc, pc + 1);
+
+    game.frame(456 - 36 + 32);
+    assert.equal(mmu.readVramBankByte(0x8010, 1), 0x43);
+    assert.equal(mmu.readByte(0xff55), 0xff);
+});
+
+test('cancelling HBlank DMA between blocks preserves the remaining count', () => {
+    const game = loadCgb();
+    const { mmu } = game;
+    prepareDma(mmu);
+    mmu.writeByte(0xff55, 0x82);
+    game.frame(252 + 32);
+    mmu.writeByte(0xff55, 0);
+    assert.equal(mmu.readByte(0xff55), 0x81);
+    game.frame(456);
+    assert.equal(mmu.readVramBankByte(0x8000), 0x42);
+    assert.equal(mmu.readVramBankByte(0x8010), 0);
+});
+
+test('HDMA waits through VBlank and skips HBlank while the CPU is halted', () => {
+    const game = loadCgb([0x76]);
+    const { cpu, mmu, ppu } = game;
+    prepareDma(mmu);
+    mmu.writeByte(0xff55, 0x80);
+    game.frame(144 * 456);
+    assert.equal(ppu.mode, 1);
+    assert.equal(cpu.halted, true);
+    assert.equal(mmu.readVramBankByte(0x8000), 0);
+    mmu.writeByte(0xffff, 1);
+    game.frame(4560);
+    assert.equal(cpu.halted, false);
+    assert.equal(mmu.readVramBankByte(0x8000), 0);
+    game.frame(252 + 32);
+    assert.equal(mmu.readVramBankByte(0x8000), 0x42);
+});
+
+test('GDMA stalls the CPU and keeps block duration fixed across speeds', () => {
+    for (const doubleSpeed of [false, true]) {
+        const game = loadCgb();
+        const { cpu, mmu } = game;
+        game.doubleSpeed = doubleSpeed;
+        mmu.writeByte(0xff40, 0);
+        prepareDma(mmu);
+        const pc = cpu.pc;
+        mmu.writeByte(0xff55, 1);
+        game.frame(32);
+        assert.equal(mmu.readByte(0xff55), 0);
+        assert.equal(mmu.readVramBankByte(0x8010), 0);
+        assert.equal(cpu.pc, pc);
+        game.frame(32);
+        assert.equal(mmu.readByte(0xff55), 0xff);
+        assert.equal(mmu.readVramBankByte(0x8010), 0x43);
+        assert.equal(cpu.pc, pc);
+    }
+});
+
+test('STOP consumes the KEY1 request and double speed advances DIV twice as fast as the LCD', () => {
+    const game = loadCgb([0x10, 0]);
+    const { cpu, mmu, ppu } = game;
+    mmu.writeByte(0xff4d, 1);
+    assert.equal(mmu.readByte(0xff4d), 0x7f);
+    game.frame(4);
+    assert.equal(cpu.pc, 0x102);
+    assert.equal(mmu.readByte(0xff4d), 0xfe);
+    assert.equal(mmu.readByte(0xff04), 0);
+    assert.ok(game.speedSwitchDots > 0);
+    game.frame(game.speedSwitchDots);
+    assert.equal(cpu.pc, 0x102);
+
+    ppu.reset();
+    mmu.writeByte(0xff07, 0x05);
+    game.frame(456);
+    assert.equal(cpu.pc, 0x102 + 228);
+    assert.equal(mmu.readByte(0xff04), 3);
+    assert.equal(mmu.readByte(0xff05), 57);
+    assert.equal(ppu.line, 1);
+    assert.equal(ppu.modeClock, 0);
+});
