@@ -61,3 +61,28 @@ test('the timer advances during interrupt entry before the first handler instruc
     game.frame(4);
     assert.equal(game.cpu.pc, 0x41);
 });
+
+test('a timer reload during opcode fetch preempts the instruction and saves its address', () => {
+    const { cpu, mmu, timer } = loadNopRom();
+    mmu.writeByte(0xff80, 0xe0); // LDH [TAC],A
+    mmu.writeByte(0xff81, 0x07);
+    mmu.writeByte(0xff82, 0x04); // INC B must wait until the interrupt returns.
+    mmu.writeByte(0xff04, 0);
+    mmu.writeByte(0xff05, 0xff);
+    mmu.writeByte(0xff07, 0x04);
+    timer.step(512); // Disabling TAC now produces a falling edge.
+    mmu.writeByte(0xffff, 0x04);
+    mmu.writeByte(0xff0f, 0);
+    cpu.pc = 0xff80;
+    cpu.a = 0;
+    cpu.ime = true;
+    const previousB = cpu.b;
+
+    assert.equal(cpu.step(), 12);
+    assert.equal(mmu.readByte(0xff05), 0);
+    assert.equal(mmu.readByte(0xff0f) & 4, 0);
+    assert.equal(cpu.step(), 20);
+    assert.equal(cpu.pc, 0x50);
+    assert.equal(cpu.b, previousB);
+    assert.equal(mmu.readWord(cpu.sp), 0xff82);
+});
