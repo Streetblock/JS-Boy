@@ -139,9 +139,10 @@ Die UI-Einstiegspunkte sind:
 
 ## Tests
 
-Die Regressionstests laufen unter Node.js 24. Fuer die Tests zu Befehls-
-und Speicher-Timing muss `JSBOY_TEST_ROMS` auf einen lokalen Checkout
-von [Blarggs Test-ROMs](https://github.com/retrio/gb-test-roms) zeigen.
+Die Regressionstests laufen unter Node.js 24. Setze `JSBOY_TEST_ROMS` auf einen
+lokalen Checkout von [Blarggs Test-ROMs](https://github.com/retrio/gb-test-roms),
+um das Befehls- und Speicher-Timing sowie die Soundregister zu testen
+(`01-registers` und `11-regs after power`).
 
 ```sh
 node --test tests/*.test.mjs

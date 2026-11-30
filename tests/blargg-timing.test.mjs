@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { runTestCartridge } from './rom-fixture.mjs';
+import { assertBlarggRamPassed, runTestCartridge } from './rom-fixture.mjs';
 
 const romDirectory = process.env.JSBOY_TEST_ROMS;
 const roms = [
@@ -32,14 +32,5 @@ test('Blargg interrupt entry at normal and double speed', { skip: !romDirectory 
     const rom = new Uint8Array(readFileSync(join(romDirectory, 'interrupt_time/interrupt_time.gb')));
     const game = runTestCartridge(t, rom);
 
-    const ram = game.mmu.mbc.ram;
-    for (let frame = 0; frame < 600; frame++) {
-        game.frame();
-        // Blargg reports this ROM's result via cartridge RAM.
-        if (ram[1] === 0xde && ram[2] === 0xb0 && ram[3] === 0x61 && ram[0] < 0x80) {
-            assert.equal(ram[0], 0, Buffer.from(ram.subarray(4, ram.indexOf(0, 4))).toString());
-            return;
-        }
-    }
-    assert.fail('No final result in cartridge RAM');
+    assertBlarggRamPassed(game);
 });
