@@ -12,6 +12,7 @@ const common = [
     'acceptance/oam_dma/basic',
     'acceptance/oam_dma/reg_read',
     'acceptance/interrupts/ie_push',
+    'acceptance/timer/rapid_toggle',
     'acceptance/ppu/intr_2_0_timing',
     'acceptance/ppu/intr_2_mode0_timing',
     'acceptance/ppu/intr_2_mode0_timing_sprites',
