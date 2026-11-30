@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { GameBoy } from '../lib/emulator.js';
 
 export function runTestCartridge(t, rom) {
@@ -29,4 +30,18 @@ export function runTestCartridge(t, rom) {
     game.loadRom(rom);
     game.isRunning = true;
     return game;
+}
+
+export function assertBlarggRamPassed(game) {
+    const ram = game.mmu.mbc.ram;
+    for (let frame = 0; frame < 600; frame++) {
+        game.frame();
+        // Blargg writes DE B0 61 at A001 and a status byte at A000 (80 while running).
+        if (ram[1] !== 0xde || ram[2] !== 0xb0 || ram[3] !== 0x61 || ram[0] >= 0x80) continue;
+        const end = ram.indexOf(0, 4);
+        const text = Buffer.from(ram.subarray(4, end >= 0 ? end : ram.length)).toString();
+        assert.equal(ram[0], 0, text);
+        return;
+    }
+    assert.fail(`No final result in cartridge RAM after 600 frames (PC ${game.cpu.pc.toString(16)})`);
 }
