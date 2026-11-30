@@ -171,7 +171,7 @@ JSBOY_MOONEYE_ROMS=/tmp/mts-20260714-0944-31510e1 node --test tests/mooneye-timi
 
 For the CGB pulse duty tests, extract [the v7.0 test ROM archive](https://github.com/c-sp/game-boy-test-roms/releases/tag/v7.0)
 and point `JSBOY_SAMESUITE_ROMS` at the `same-suite` directory containing `apu/`.
-Both tests use the unmodified [SameSuite](https://github.com/LIJI32/SameSuite) ROMs.
+The duty and duty-change timing tests use the unmodified [SameSuite](https://github.com/LIJI32/SameSuite) ROMs.
 
 ```sh
 JSBOY_SAMESUITE_ROMS=/tmp/same-suite node --test tests/sound-registers.test.mjs
