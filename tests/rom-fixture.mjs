@@ -32,9 +32,9 @@ export function runTestCartridge(t, rom) {
     return game;
 }
 
-export function assertBlarggRamPassed(game) {
+export function assertBlarggRamPassed(game, maxFrames = 600) {
     const ram = game.mmu.mbc.ram;
-    for (let frame = 0; frame < 600; frame++) {
+    for (let frame = 0; frame < maxFrames; frame++) {
         game.frame();
         // Blargg writes DE B0 61 at A001 and a status byte at A000 (80 while running).
         if (ram[1] !== 0xde || ram[2] !== 0xb0 || ram[3] !== 0x61 || ram[0] >= 0x80) continue;
@@ -43,5 +43,5 @@ export function assertBlarggRamPassed(game) {
         assert.equal(ram[0], 0, text);
         return;
     }
-    assert.fail(`No final result in cartridge RAM after 600 frames (PC ${game.cpu.pc.toString(16)})`);
+    assert.fail(`No final result in cartridge RAM after ${maxFrames} frames (PC ${game.cpu.pc.toString(16)})`);
 }
