@@ -63,9 +63,10 @@ http://localhost:8000
 Für einen Test im DMG-Kompatibilitätsmodus des Game Boy Color
 `http://localhost:8000/?model=cgb` öffnen und ein Monochrom-ROM laden.
 Die API wählt dieselbe Konsole mit `new GameBoy(canvas, { model: 'CGB' })`.
-Das Profil bildet die CPU- und I/O-Register beim Start des ROMs nach.
-Starttiming, laufende PCM-Ausgabe und automatische Farbpaletten sind noch
-unvollständig.
+Das Profil bildet die CPU- und I/O-Register beim Start des ROMs nach. Der
+Taktteiler nutzt eine feste Startphase für CGB A–E. Auf der Hardware können
+der ROM-Header und die Palettenwahl beim Start diese Phase verschieben.
+Laufende PCM-Ausgabe und automatische Farbpaletten sind noch unvollständig.
 
 ## Steuerung
 

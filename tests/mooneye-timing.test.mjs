@@ -45,7 +45,12 @@ const dmg = [
     'acceptance/ppu/vblank_stat_intr-GS',
 ];
 const cgb = [...common, 'misc/ppu/vblank_stat_intr-C'];
-const cgbDmg = ['misc/boot_regs-cgb', 'misc/boot_hwio-C', 'misc/bits/unused_hwio-C'];
+const cgbDmg = [
+    'misc/boot_regs-cgb',
+    'misc/boot_hwio-C',
+    'misc/boot_div-cgbABCDE',
+    'misc/bits/unused_hwio-C',
+];
 
 function displayMessage(mmu) {
     // On failure Mooneye prints the assertion into bank zero of the BG tile map.
