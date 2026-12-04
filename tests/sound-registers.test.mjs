@@ -54,6 +54,30 @@ test('CGB PCM12 aligns the initial trigger and retrigger to the duty clock', t =
     assert.equal(mmu.readByte(0xff76), 0, 'aligned retrigger preserves phase and reaches step 7 after eight dots');
 });
 
+test('CGB NR14 writes update the pulse period at a reload boundary', t => {
+    const rom = new Uint8Array(32768);
+    rom[0x143] = 0xc0;
+    const game = runTestCartridge(t, rom);
+    const { mmu } = game;
+
+    // At 12.5% duty and a 16-dot period, step 7 starts at dot 120 and ends at dot 136.
+    for (const [writeDot, pcmAtOldEdge] of [[120, 0x0f], [124, 0]]) {
+        mmu.writeByte(0xff26, 0);
+        mmu.writeByte(0xff26, 0x80);
+        mmu.writeByte(0xff11, 0);
+        mmu.writeByte(0xff12, 0xf8);
+        mmu.writeByte(0xff13, 0xfc);
+        mmu.writeByte(0xff14, 0x87);
+
+        game.advanceComponents(writeDot);
+        mmu.writeByte(0xff14, 0); // Lower the frequency without triggering again.
+        game.advanceComponents(132 - writeDot);
+        assert.equal(mmu.readByte(0xff76), 0x0f, 'the current PCM sample stays high');
+        game.advanceComponents(4);
+        assert.equal(mmu.readByte(0xff76), pcmAtOldEdge, `NR14 write at dot ${writeDot}`);
+    }
+});
+
 test('CGB APU clocks length on natural and written DIV falling edges at either CPU speed', t => {
     const rom = new Uint8Array(32768);
     rom[0x143] = 0xc0;
@@ -459,6 +483,7 @@ for (const model of models) {
 const sameSuiteRoms = [
     ['channel_1/channel_1_duty', 16],
     ['channel_1/channel_1_duty_delay', 16],
+    ['channel_1/channel_1_freq_change_timing-cgbDE', 2],
     ['channel_2/channel_2_duty', 16],
     ['channel_2/channel_2_duty_delay', 16],
     ['channel_4/channel_4_delay', 4],
