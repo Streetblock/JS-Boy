@@ -491,6 +491,7 @@ const sameSuiteRoms = [
     ['channel_1/channel_1_duty_delay', 16],
     ['channel_1/channel_1_freq_change_timing-cgbDE', 2],
     ['channel_1/channel_1_sweep', 18],
+    ['channel_1/channel_1_sweep_restart', 18],
     ['channel_2/channel_2_duty', 16],
     ['channel_2/channel_2_duty_delay', 16],
     ['channel_4/channel_4_delay', 4],
