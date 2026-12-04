@@ -393,7 +393,13 @@ for (const model of models) {
         game.advanceComponents(3 * 8192 - 4); // Just before sequencer step 2.
         assert.equal(mmu.readByte(0xff26) & 1, 1);
         game.advanceComponents(4);
-        assert.equal(mmu.readByte(0xff26) & 1, 0, 'second calculation overflows at the same tick');
+        if (model === 'CGB') {
+            assert.equal(mmu.readByte(0xff26) & 1, 1, 'channel still active at the sweep step');
+            game.advanceComponents(4);
+            assert.equal(mmu.readByte(0xff26) & 1, 1, 'second calculation is still pending');
+            game.advanceComponents(4);
+        }
+        assert.equal(mmu.readByte(0xff26) & 1, 0, 'second calculation overflows');
     });
 
     test(`${model} clearing sweep negate disables channel 1 only after a subtraction`, t => {
@@ -484,6 +490,7 @@ const sameSuiteRoms = [
     ['channel_1/channel_1_duty', 16],
     ['channel_1/channel_1_duty_delay', 16],
     ['channel_1/channel_1_freq_change_timing-cgbDE', 2],
+    ['channel_1/channel_1_sweep', 18],
     ['channel_2/channel_2_duty', 16],
     ['channel_2/channel_2_duty_delay', 16],
     ['channel_4/channel_4_delay', 4],
