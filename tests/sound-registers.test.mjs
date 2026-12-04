@@ -204,6 +204,29 @@ for (const mode of ['CGB', 'CGB-DMG']) {
         assert.equal(mmu.readByte(0xff26) & 3, 0, 'the duty writes also loaded both length counters');
     });
 
+    test(`${mode} NR12 and NR22 clock live volumes before the first APU reset`, t => {
+        const rom = new Uint8Array(32768);
+        if (mode === 'CGB') rom[0x143] = 0xc0;
+        const game = runTestCartridge(t, rom, { model: 'CGB' });
+        const { mmu } = game;
+
+        // Start both pulses at volume zero with the DAC enabled and a high duty step.
+        for (const [duty, envelope, period, control] of [
+            [0xff11, 0xff12, 0xff13, 0xff14],
+            [0xff16, 0xff17, 0xff18, 0xff19],
+        ]) {
+            mmu.writeByte(duty, 0xc0);
+            mmu.writeByte(envelope, 0x08);
+            mmu.writeByte(period, 0xff);
+            mmu.writeByte(control, 0x87);
+        }
+        game.advanceComponents(12);
+        assert.equal(mmu.readByte(0xff76), 0);
+        mmu.writeByte(0xff12, 0x08);
+        mmu.writeByte(0xff17, 0x08);
+        assert.equal(mmu.readByte(0xff76), 0x11);
+    });
+
     test(`${mode} PCM12 follows pulse duty, envelope and channel length`, t => {
         const rom = new Uint8Array(32768);
         if (mode === 'CGB') rom[0x143] = 0xc0;
@@ -490,11 +513,13 @@ const sameSuiteRoms = [
     ['channel_1/channel_1_duty', 16],
     ['channel_1/channel_1_duty_delay', 16],
     ['channel_1/channel_1_freq_change_timing-cgbDE', 2],
+    ['channel_1/channel_1_nrx2_glitch', 2],
     ['channel_1/channel_1_sweep', 18],
     ['channel_1/channel_1_sweep_restart', 18],
     ['channel_1/channel_1_sweep_restart_2', 16],
     ['channel_2/channel_2_duty', 16],
     ['channel_2/channel_2_duty_delay', 16],
+    ['channel_2/channel_2_nrx2_glitch', 2],
     ['channel_4/channel_4_delay', 4],
     ['channel_4/channel_4_freq_change', 8],
     ['channel_4/channel_4_frequency_alignment', 18],
