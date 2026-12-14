@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { GameBoy } from '../lib/emulator.js';
 
-function loadCgb(program = []) {
+function loadCgb(program = [], cartridgeFlag = 0x80) {
     const game = new GameBoy({
         getContext: () => ({
             createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
             putImageData() {},
         }),
-    });
+    }, { model: 'CGB' });
     const rom = new Uint8Array(32768);
-    rom[0x143] = 0x80;
+    rom[0x143] = cartridgeFlag;
     rom.set(program, 0x100);
     game.loadRom(rom);
     game.isRunning = true;
@@ -116,6 +116,69 @@ test('CGB picks the first opaque OBJ pixel before applying background priority',
     mmu.writeCpuByte(0xff40, 0x92);
     game.advanceComponents(456);
     assert.deepEqual([pixel(12, 1), pixel(24, 1)], [red, red], 'LCDC bit 0 clears both background priority rules');
+});
+
+for (const startsEnabled of [true, false]) {
+    const change = startsEnabled ? 'disabling' : 'enabling';
+    test(`CGB-DMG ${change} OBJ in Mode 3 affects only subsequent pixels`, () => {
+        const startLcdc = startsEnabled ? 0x93 : 0x91;
+        const endLcdc = startLcdc ^ 2;
+        const game = loadCgb([
+            0x3e, endLcdc, // LD A,endLcdc
+            0xe0, 0x40,   // LDH [LCDC],A
+        ], 0);
+        const { mmu, ppu } = game;
+        assert.equal(game.hardwareMode, 'CGB-DMG');
+
+        mmu.writeCpuByte(0xff40, 0);
+        mmu.writeCpuByte(0xff48, 0xff); // Draw all nontransparent OBJ colors dark.
+        mmu.writeCpuByte(0x8010, 0xff); // Opaque first row of OBJ tile 1.
+        for (const [offset, value] of [16, 16, 1, 0].entries()) {
+            mmu.writeCpuByte(0xfe00 + offset, value); // OBJ at screen X=8, Y=0.
+        }
+
+        mmu.writeCpuByte(0xff40, startLcdc);
+        game.advanceComponents(96);
+        game.frame(20); // Execute the LCDC write while this OBJ is being drawn.
+        assert.equal(mmu.readCpuByte(0xff40), endLcdc);
+
+        game.advanceComponents(140); // Dot 256. The 11-dot OBJ fetch still delays HBlank.
+        assert.equal(mmu.readCpuByte(0xff41) & 3, 3);
+        game.advanceComponents(4);
+        assert.equal(mmu.readCpuByte(0xff41) & 3, 0);
+
+        const [light, dark] = [ppu.palette[0][0], ppu.palette[3][0]];
+        const firstHalf = startsEnabled ? dark : light;
+        const secondHalf = startsEnabled ? light : dark;
+        const pixels = Array.from({ length: 10 }, (_, x) => ppu.screenData.data[(x + 7) * 4]);
+        assert.deepEqual(pixels, [light, ...Array(4).fill(firstHalf), ...Array(4).fill(secondHalf), light]);
+    });
+}
+
+test('CGB applies an LCDC write that finishes as HBlank begins', () => {
+    const game = loadCgb([
+        0x3e, 0x91, // LD A,$91
+        0xe0, 0x40, // LDH [LCDC],A
+    ]);
+    const { mmu, ppu } = game;
+    mmu.writeCpuByte(0xff40, 0);
+    mmu.writeCpuByte(0x8010, 0xff); // Opaque first row of OBJ tile 1.
+    mmu.writeCpuByte(0xff6a, 0x82);
+    mmu.writeCpuByte(0xff6b, 0x1f); // OBJ color 1 is red.
+    mmu.writeCpuByte(0xff6b, 0);
+    for (const [offset, value] of [16, 160, 1, 0].entries()) {
+        mmu.writeCpuByte(0xfe00 + offset, value); // OBJ at screen X=152, Y=0.
+    }
+
+    mmu.writeCpuByte(0xff40, 0x93);
+    game.advanceComponents(240);
+    assert.equal(mmu.readCpuByte(0xff41) & 3, 3);
+    game.frame(20); // The LCDC write occupies dots 256–259, the last four dots of Mode 3.
+    assert.equal(mmu.readCpuByte(0xff40), 0x91);
+    assert.equal(mmu.readCpuByte(0xff41) & 3, 0);
+
+    const red = Array.from({ length: 8 }, (_, x) => ppu.screenData.data[(x + 152) * 4]);
+    assert.deepEqual(red, [255, 255, 255, 255, 0, 0, 0, 0]);
 });
 
 test('HDMA waits for HBlank and halts the CPU for one 16-byte block', () => {
