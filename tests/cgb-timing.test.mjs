@@ -181,6 +181,38 @@ test('CGB applies an LCDC write that finishes as HBlank begins', () => {
     assert.deepEqual(red, [255, 255, 255, 255, 0, 0, 0, 0]);
 });
 
+test('CGB-DMG BGP writes during Mode 3 change both background and window pixels', () => {
+    const game = loadCgb([
+        0x3e, 0xff, // LD A,$FF
+        0xe0, 0x47, // LDH [BGP],A
+        0x3e, 0xe4, // LD A,$E4
+        0xe0, 0x47, // LDH [BGP],A
+    ], 0);
+    const { mmu, ppu } = game;
+    assert.equal(game.hardwareMode, 'CGB-DMG');
+
+    mmu.writeCpuByte(0xff40, 0);
+    mmu.writeCpuByte(0xff47, 0xe4); // Map each color ID to its matching shade.
+    mmu.writeCpuByte(0xff4a, 0);
+    mmu.writeCpuByte(0xff4b, 33); // WX offset puts the window at screen X=26.
+    mmu.writeCpuByte(0x8011, 0xff); // Window tile 1 uses color ID 2 on its first row.
+    mmu.writeCpuByte(0x9c00, 1);
+    mmu.writeCpuByte(0x9c01, 1);
+
+    mmu.writeCpuByte(0xff40, 0xf1);
+    game.advanceComponents(96);
+    assert.equal(mmu.readCpuByte(0xff41) & 3, 3);
+    game.frame(40); // Write the dark palette and restore the original in Mode 3.
+    assert.equal(mmu.readCpuByte(0xff41) & 3, 3);
+    assert.equal(mmu.readCpuByte(0xff47), 0xe4);
+    game.advanceComponents(120);
+    assert.equal(mmu.readCpuByte(0xff41) & 3, 0);
+
+    const [background, window, dark] = [ppu.palette[0][0], ppu.palette[2][0], ppu.palette[3][0]];
+    const pixels = Array.from({ length: 16 }, (_, x) => ppu.screenData.data[(x + 20) * 4]);
+    assert.deepEqual(pixels, [background, ...Array(14).fill(dark), window]);
+});
+
 test('HDMA waits for HBlank and halts the CPU for one 16-byte block', () => {
     const game = loadCgb();
     const { cpu, mmu, ppu } = game;
