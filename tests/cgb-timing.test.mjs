@@ -62,17 +62,24 @@ test('HDMA waits for HBlank and halts the CPU for one 16-byte block', () => {
     assert.equal(mmu.readByte(0xff55), 0xff);
 });
 
-test('cancelling HBlank DMA between blocks preserves the remaining count', () => {
+test('cancelling HBlank DMA latches the written count and retains the transfer addresses', () => {
     const game = loadCgb();
     const { mmu } = game;
     prepareDma(mmu);
     mmu.writeByte(0xff55, 0x82);
     game.frame(252 + 32);
-    mmu.writeByte(0xff55, 0);
-    assert.equal(mmu.readByte(0xff55), 0x81);
+    assert.equal(mmu.readByte(0xff55), 0x01);
+    mmu.writeByte(0xff55, 0x05);
+    assert.equal(mmu.readByte(0xff55), 0x85);
     game.frame(456);
     assert.equal(mmu.readVramBankByte(0x8000), 0x42);
     assert.equal(mmu.readVramBankByte(0x8010), 0);
+    assert.equal(mmu.readByte(0xff55), 0x85);
+
+    mmu.writeByte(0xff55, 0x00); // Start a one-block GDMA using the current addresses.
+    game.frame(32);
+    assert.equal(mmu.readVramBankByte(0x8010), 0x43);
+    assert.equal(mmu.readByte(0xff55), 0xff);
 });
 
 test('HDMA waits through VBlank and skips HBlank while the CPU is halted', () => {
