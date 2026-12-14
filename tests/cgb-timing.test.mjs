@@ -35,6 +35,43 @@ test('CGB reads unused TAC bits high', () => {
     assert.equal(mmu.readByte(0xff07), 0xf8);
 });
 
+for (const [palette, index, data] of [['BG', 0xff68, 0xff69], ['OBJ', 0xff6a, 0xff6b]]) {
+    test(`CGB ${palette} palette blocks CPU data access during pixel transfer`, () => {
+        const game = loadCgb();
+        const { mmu } = game;
+        assert.equal(mmu.readCpuByte(0xff41) & 3, 2);
+
+        // Seed both sides of the wrap and one address for a write without auto-increment.
+        mmu.writeCpuByte(index, 0xbf);
+        for (const value of [0x12, 0x34, 0x56]) mmu.writeCpuByte(data, value);
+        assert.equal(mmu.readCpuByte(index), 0xc2);
+
+        game.advanceComponents(88);
+        assert.equal(mmu.readCpuByte(0xff41) & 3, 3);
+        mmu.writeCpuByte(index, 0xbf);
+        assert.equal(mmu.readCpuByte(data), 0xff);
+        assert.equal(mmu.readCpuByte(index), 0xff, 'a blocked read does not advance the index');
+        mmu.writeCpuByte(data, 0xa1);
+        assert.equal(mmu.readCpuByte(index), 0xc0, 'a blocked write wraps the index');
+        assert.equal(mmu.readCpuByte(data), 0xff);
+        assert.equal(mmu.readCpuByte(index), 0xc0);
+        mmu.writeCpuByte(data, 0xa2);
+        assert.equal(mmu.readCpuByte(index), 0xc1);
+        mmu.writeCpuByte(index, 0x01);
+        mmu.writeCpuByte(data, 0xa3);
+        assert.equal(mmu.readCpuByte(index), 0x41, 'a blocked write follows the auto-increment flag');
+
+        game.advanceComponents(168);
+        assert.equal(mmu.readCpuByte(0xff41) & 3, 0);
+        for (const [address, value] of [[0x3f, 0x12], [0, 0x34], [1, 0x56]]) {
+            mmu.writeCpuByte(index, address);
+            assert.equal(mmu.readCpuByte(data), value, `palette byte ${address} survives the blocked write`);
+        }
+        mmu.writeCpuByte(data, 0x78);
+        assert.equal(mmu.readCpuByte(data), 0x78, 'writes work again during HBlank');
+    });
+}
+
 test('HDMA waits for HBlank and halts the CPU for one 16-byte block', () => {
     const game = loadCgb();
     const { cpu, mmu, ppu } = game;
