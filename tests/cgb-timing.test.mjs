@@ -72,6 +72,52 @@ for (const [palette, index, data] of [['BG', 0xff68, 0xff69], ['OBJ', 0xff6a, 0x
     });
 }
 
+test('CGB picks the first opaque OBJ pixel before applying background priority', () => {
+    const game = loadCgb();
+    const { mmu, ppu } = game;
+    mmu.writeCpuByte(0xff40, 0);
+
+    // Solid blue BG, red OBJ with a transparent second pixel, solid green OBJ.
+    for (let row = 0; row < 8; row++) {
+        mmu.writeCpuByte(0x8000 + row * 2, 0xff);
+        mmu.writeCpuByte(0x8010 + row * 2, 0xbf);
+        mmu.writeCpuByte(0x8021 + row * 2, 0xff);
+    }
+    mmu.writeCpuByte(0xff68, 0x83);
+    mmu.writeCpuByte(0xff69, 0x7c);
+    mmu.writeCpuByte(0xff6a, 0x82);
+    for (const value of [0x1f, 0, 0xe0, 0x03]) mmu.writeCpuByte(0xff6b, value);
+
+    mmu.writeCpuByte(0xff4f, 1);
+    mmu.writeCpuByte(0x9803, 0x80); // BG priority in the tile at x=24.
+    mmu.writeCpuByte(0xff4f, 0);
+    [
+        [4, 1, 0], [2, 2, 0],
+        [12, 1, 0x80], [10, 2, 0],
+        [24, 1, 0],
+    ].forEach(([x, tile, attributes], index) => {
+        const address = 0xfe00 + index * 4;
+        [16, x + 8, tile, attributes].forEach((value, offset) => mmu.writeCpuByte(address + offset, value));
+    });
+
+    const pixel = (x, y) => {
+        const offset = (y * ppu.SCREEN_WIDTH + x) * 4;
+        return Array.from(ppu.screenData.data.slice(offset, offset + 3));
+    };
+    const red = [255, 0, 0];
+    const green = [0, 255, 0];
+    const blue = [0, 0, 255];
+
+    mmu.writeCpuByte(0xff40, 0x93);
+    game.advanceComponents(456);
+    assert.deepEqual([pixel(4, 0), pixel(5, 0), pixel(12, 0), pixel(24, 0)], [red, green, blue, blue],
+        'OAM order beats X position, transparency reveals the next OBJ, and a hidden winner masks it');
+
+    mmu.writeCpuByte(0xff40, 0x92);
+    game.advanceComponents(456);
+    assert.deepEqual([pixel(12, 1), pixel(24, 1)], [red, red], 'LCDC bit 0 clears both background priority rules');
+});
+
 test('HDMA waits for HBlank and halts the CPU for one 16-byte block', () => {
     const game = loadCgb();
     const { cpu, mmu, ppu } = game;
