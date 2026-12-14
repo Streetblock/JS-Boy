@@ -92,6 +92,29 @@ test('HDMA waits through VBlank and skips HBlank while the CPU is halted', () =>
     assert.equal(mmu.readVramBankByte(0x8000), 0x42);
 });
 
+test('HDMA started with the LCD off copies one aligned block and waits', () => {
+    const game = loadCgb();
+    const { cpu, mmu } = game;
+    mmu.writeByte(0xff40, 0);
+    prepareDma(mmu, 0xc000, 0x8800);
+    mmu.writeByte(0xff52, 0x0f); // Ignore the low nibble of the source.
+    mmu.writeByte(0xff53, 0x68); // Ignore the top three destination bits.
+    mmu.writeByte(0xff54, 0x0f); // Ignore the low nibble of the destination.
+
+    const pc = cpu.pc;
+    mmu.writeByte(0xff55, 0x83);
+    game.frame(32);
+    assert.equal(cpu.pc, pc);
+    assert.equal(mmu.readVramBankByte(0x8800), 0x42);
+    assert.equal(mmu.readByte(0xff55), 0x02);
+
+    game.frame(4);
+    assert.equal(cpu.pc, pc + 1);
+    game.frame(456);
+    assert.equal(mmu.readVramBankByte(0x8810), 0);
+    assert.equal(mmu.readByte(0xff55), 0x02);
+});
+
 test('GDMA stalls the CPU and keeps block duration fixed across speeds', () => {
     for (const doubleSpeed of [false, true]) {
         const game = loadCgb();
