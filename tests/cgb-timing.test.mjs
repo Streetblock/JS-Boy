@@ -382,6 +382,59 @@ test('CGB-DMG samples LCDC tile selection when the window fetches its own tile d
     ]);
 });
 
+function prepareCgbTileMaps(mmu, columns) {
+    for (const column of columns) {
+        mmu.writeVramBankByte(0x9800 + column, 0, 1);
+        mmu.writeVramBankByte(0x9c00 + column, 0, 2);
+        mmu.writeVramBankByte(0x9c00 + column, 1, 0x29); // Palette 1, bank 1, X flip.
+    }
+    mmu.writeVramBankByte(0x8010, 0, 0xff); // Tile 1 uses color 1 throughout.
+    mmu.writeVramBankByte(0x8021, 1, 0x80); // Tile 2 uses color 2 at its first source pixel.
+    for (const [index, color] of [[2, 0x001f], [8, 0x03e0], [12, 0x7c00]]) {
+        mmu.writeCpuByte(0xff68, 0x80 | index);
+        mmu.writeCpuByte(0xff69, color & 0xff);
+        mmu.writeCpuByte(0xff69, color >> 8);
+    }
+}
+
+function firstScanlineTileColors(ppu, x) {
+    return Array.from({ length: 8 }, (_, offset) => {
+        const index = (x + offset) * 4;
+        return Array.from(ppu.screenData.data.subarray(index, index + 3));
+    });
+}
+
+const lowerMapTile = Array(8).fill([255, 0, 0]);
+const upperMapTile = [...Array(7).fill([0, 255, 0]), [0, 0, 255]];
+
+for (const [objX, changesSecondTile] of [[1, false], [0, true]]) {
+    test(`CGB samples the background tile ID and attributes with LCDC map selection (OBJ X=${objX})`, () => {
+        const game = loadCgb([
+            0x3e, 0x99, // LD A,$99, selecting the background map at $9C00
+            0xe0, 0x40, // LDH [LCDC],A
+        ]);
+        const { mmu, ppu } = game;
+        mmu.writeCpuByte(0xff40, 0);
+        prepareCgbTileMaps(mmu, [0, 1, 2]);
+        // The hidden object stalls the background fetcher by ten or eleven dots.
+        mmu.writeCpuByte(0xfe00, 16);
+        mmu.writeCpuByte(0xfe01, objX);
+        mmu.writeCpuByte(0xff40, 0x91);
+
+        game.advanceComponents(84);
+        // The dot-23 write follows the second map read with OBJ X=1 and coincides with it at X=0.
+        game.frame(20);
+        assert.equal(mmu.readCpuByte(0xff41) & 3, 3);
+        assert.equal(mmu.readCpuByte(0xff40), 0x99);
+        game.advanceComponents(156);
+        assert.equal(mmu.readCpuByte(0xff41) & 3, 0);
+
+        assert.deepEqual(firstScanlineTileColors(ppu, 0), lowerMapTile);
+        assert.deepEqual(firstScanlineTileColors(ppu, 8), changesSecondTile ? upperMapTile : lowerMapTile);
+        assert.deepEqual(firstScanlineTileColors(ppu, 16), upperMapTile);
+    });
+}
+
 for (const [windowX, changesFirstTile] of [[10, false], [11, true]]) {
     test(`CGB samples the window tile ID and attributes with LCDC map selection at x=${windowX}`, () => {
         const game = loadCgb([
@@ -392,18 +445,7 @@ for (const [windowX, changesFirstTile] of [[10, false], [11, true]]) {
         mmu.writeCpuByte(0xff40, 0);
         mmu.writeCpuByte(0xff4a, 0);
         mmu.writeCpuByte(0xff4b, windowX + 7);
-        for (const column of [0, 1]) {
-            mmu.writeVramBankByte(0x9800 + column, 0, 1);
-            mmu.writeVramBankByte(0x9c00 + column, 0, 2);
-            mmu.writeVramBankByte(0x9c00 + column, 1, 0x29); // Palette 1, bank 1, X flip.
-        }
-        mmu.writeVramBankByte(0x8010, 0, 0xff); // Tile 1 uses color 1 throughout.
-        mmu.writeVramBankByte(0x8021, 1, 0x80); // Tile 2 uses color 2 at its first source pixel.
-        for (const [index, color] of [[2, 0x001f], [8, 0x03e0], [12, 0x7c00]]) {
-            mmu.writeCpuByte(0xff68, 0x80 | index);
-            mmu.writeCpuByte(0xff69, color & 0xff);
-            mmu.writeCpuByte(0xff69, color >> 8);
-        }
+        prepareCgbTileMaps(mmu, [0, 1]);
         mmu.writeCpuByte(0xff40, 0xb1);
 
         game.advanceComponents(84);
@@ -414,12 +456,8 @@ for (const [windowX, changesFirstTile] of [[10, false], [11, true]]) {
         game.advanceComponents(152);
         assert.equal(mmu.readCpuByte(0xff41) & 3, 0);
 
-        const pixel = x => Array.from(ppu.screenData.data.subarray(x * 4, x * 4 + 3));
-        const tile = x => Array.from({ length: 8 }, (_, offset) => pixel(x + offset));
-        const oldMapTile = Array(8).fill([255, 0, 0]);
-        const newMapTile = [...Array(7).fill([0, 255, 0]), [0, 0, 255]];
-        assert.deepEqual(tile(windowX), changesFirstTile ? newMapTile : oldMapTile);
-        assert.deepEqual(tile(windowX + 8), newMapTile);
+        assert.deepEqual(firstScanlineTileColors(ppu, windowX), changesFirstTile ? upperMapTile : lowerMapTile);
+        assert.deepEqual(firstScanlineTileColors(ppu, windowX + 8), upperMapTile);
     });
 }
 
