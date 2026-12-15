@@ -252,6 +252,36 @@ for (const [wx, windowVisible] of [[11, true], [168, false]]) {
     });
 }
 
+for (const [scx, firstDarkPixel] of [[0, 11], [2, 8]]) {
+    test(`CGB-DMG times the pre-visible window at WX=0 (SCX=${scx})`, () => {
+        const game = loadCgb([
+            0x3e, 0xc0, // LD A,$C0, making window color 3 dark
+            0xe0, 0x47, // LDH [BGP],A
+        ], 0);
+        const { mmu, ppu } = game;
+        mmu.writeCpuByte(0xff40, 0);
+        mmu.writeCpuByte(0xff43, scx);
+        mmu.writeCpuByte(0xff47, 0);
+        mmu.writeCpuByte(0xff4a, 0);
+        mmu.writeCpuByte(0xff4b, 0);
+        for (let column = 0; column < 4; column++) mmu.writeCpuByte(0x9c00 + column, 1);
+        mmu.writeCpuByte(0x8010, 0xff);
+        mmu.writeCpuByte(0x8011, 0xff);
+        mmu.writeCpuByte(0xff40, 0xf1);
+
+        game.advanceComponents(92);
+        game.frame(20); // The BGP write takes effect at Mode 3 dot 29.
+        assert.equal(mmu.readCpuByte(0xff41) & 3, 3);
+        assert.equal(mmu.readCpuByte(0xff47), 0xc0);
+        game.advanceComponents(148);
+        assert.equal(mmu.readCpuByte(0xff41) & 3, 0);
+
+        const [light, dark] = [ppu.palette[0][0], ppu.palette[3][0]];
+        const pixels = Array.from({ length: 16 }, (_, x) => ppu.screenData.data[x * 4]);
+        assert.deepEqual(pixels, [...Array(firstDarkPixel).fill(light), ...Array(16 - firstDarkPixel).fill(dark)]);
+    });
+}
+
 test('CGB-DMG OBP0 and OBP1 writes during Mode 3 affect their later OBJ pixels independently', () => {
     const game = loadCgb([
         0x3e, 0xff, // LD A,$FF
