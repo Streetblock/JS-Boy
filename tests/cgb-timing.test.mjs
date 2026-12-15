@@ -347,6 +347,41 @@ test('CGB-DMG retains the displaced tile byte across scanlines', () => {
     assert.deepEqual(tileRow(24, 1), Array(8).fill(highOnly));
 });
 
+test('CGB-DMG samples LCDC tile selection when the window fetches its own tile data', () => {
+    const game = loadCgb([
+        0x3e, 0xf1, // LD A,$F1, selecting unsigned tile data
+        0xe0, 0x40, // LDH [LCDC],A
+    ], 0);
+    const { mmu, ppu } = game;
+    assert.equal(game.hardwareMode, 'CGB-DMG');
+
+    mmu.writeCpuByte(0xff40, 0);
+    mmu.writeCpuByte(0xff47, 0xe4);
+    mmu.writeCpuByte(0xff4a, 0);
+    mmu.writeCpuByte(0xff4b, 15); // Window begins at x=8.
+    mmu.writeCpuByte(0x9c00, 1);
+    mmu.writeCpuByte(0x9c01, 1);
+    mmu.writeCpuByte(0x9000, 0xff); // Signed BG tile 0 has only a low plane.
+    mmu.writeCpuByte(0x9010, 0xff); // Signed window tile 1 has only a low plane.
+    mmu.writeCpuByte(0x8010, 0xff); // Unsigned window tile 1 has both planes.
+    mmu.writeCpuByte(0x8011, 0xff);
+    mmu.writeCpuByte(0xff40, 0xe1);
+
+    game.advanceComponents(84);
+    game.frame(20); // The write starts at Mode 3 dot 23, when the first window tile reads its low plane.
+    assert.equal(mmu.readCpuByte(0xff41) & 3, 3);
+    assert.equal(mmu.readCpuByte(0xff40), 0xf1);
+    game.advanceComponents(152);
+    assert.equal(mmu.readCpuByte(0xff41) & 3, 0);
+
+    const tileRow = x => Array.from({ length: 8 }, (_, offset) => ppu.screenData.data[(x + offset) * 4]);
+    assert.deepEqual([tileRow(0), tileRow(8), tileRow(16)], [
+        Array(8).fill(ppu.palette[1][0]), // The leftmost pixels come from the signed background tile.
+        Array(8).fill(ppu.palette[2][0]), // The first window tile combines the retained byte and unsigned high plane.
+        Array(8).fill(ppu.palette[3][0]), // Both planes of the next window tile come from unsigned data.
+    ]);
+});
+
 test('HDMA waits for HBlank and halts the CPU for one 16-byte block', () => {
     const game = loadCgb();
     const { cpu, mmu, ppu } = game;
