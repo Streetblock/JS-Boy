@@ -586,6 +586,36 @@ test('CGB samples the coarse SCX offset for each background tile while retaining
     assert.deepEqual(firstScanlineTileColors(ppu, 22), upperMapTile);
 });
 
+test('CGB latches the SCY map row and both bitplane rows at the background tile fetch', () => {
+    const game = loadCgb([
+        0x3e, 0x08, // LD A,$08, changing the map row and the row within each tile
+        0xe0, 0x42, // LDH [SCY],A
+    ]);
+    const { mmu, ppu } = game;
+    mmu.writeCpuByte(0xff40, 0);
+    mmu.writeCpuByte(0xff42, 7);
+    prepareCgbTileColors(mmu);
+    for (const column of [2, 3]) {
+        mmu.writeVramBankByte(0x9800 + column, 0, 1);
+        mmu.writeVramBankByte(0x9820 + column, 0, 2);
+        mmu.writeVramBankByte(0x9820 + column, 1, 0x49); // Palette 1, bank 1, Y flip.
+    }
+    mmu.writeVramBankByte(0x801e, 0, 0xff); // Tile 1, row 7 uses the low plane.
+    mmu.writeVramBankByte(0x8011, 0, 0xff); // An incorrectly fetched tile 1 row 0 contributes a high plane.
+    mmu.writeVramBankByte(0x802f, 1, 0xff); // Tile 2, flipped row 7 uses the high plane.
+    mmu.writeCpuByte(0xff40, 0x91);
+
+    game.advanceComponents(84);
+    game.frame(20); // The dot-23 write follows the third tile's map read at dot 20 and precedes its high plane.
+    assert.equal(mmu.readCpuByte(0xff41) & 3, 3);
+    assert.equal(mmu.readCpuByte(0xff42), 8);
+    game.advanceComponents(152);
+    assert.equal(mmu.readCpuByte(0xff41) & 3, 0);
+
+    assert.deepEqual(firstScanlineTileColors(ppu, 16), lowerMapTile);
+    assert.deepEqual(firstScanlineTileColors(ppu, 24), Array(8).fill([0, 0, 255]));
+});
+
 for (const [objX, changesSecondTile] of [[1, false], [0, true]]) {
     test(`CGB samples the background tile ID and attributes with LCDC map selection (OBJ X=${objX})`, () => {
         const game = loadCgb([
