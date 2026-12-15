@@ -382,6 +382,47 @@ test('CGB-DMG samples LCDC tile selection when the window fetches its own tile d
     ]);
 });
 
+for (const [windowX, changesFirstTile] of [[10, false], [11, true]]) {
+    test(`CGB samples the window tile ID and attributes with LCDC map selection at x=${windowX}`, () => {
+        const game = loadCgb([
+            0x3e, 0xf1, // LD A,$F1, selecting the window map at $9C00
+            0xe0, 0x40, // LDH [LCDC],A
+        ]);
+        const { mmu, ppu } = game;
+        mmu.writeCpuByte(0xff40, 0);
+        mmu.writeCpuByte(0xff4a, 0);
+        mmu.writeCpuByte(0xff4b, windowX + 7);
+        for (const column of [0, 1]) {
+            mmu.writeVramBankByte(0x9800 + column, 0, 1);
+            mmu.writeVramBankByte(0x9c00 + column, 0, 2);
+            mmu.writeVramBankByte(0x9c00 + column, 1, 0x29); // Palette 1, bank 1, X flip.
+        }
+        mmu.writeVramBankByte(0x8010, 0, 0xff); // Tile 1 uses color 1 throughout.
+        mmu.writeVramBankByte(0x8021, 1, 0x80); // Tile 2 uses color 2 at its first source pixel.
+        for (const [index, color] of [[2, 0x001f], [8, 0x03e0], [12, 0x7c00]]) {
+            mmu.writeCpuByte(0xff68, 0x80 | index);
+            mmu.writeCpuByte(0xff69, color & 0xff);
+            mmu.writeCpuByte(0xff69, color >> 8);
+        }
+        mmu.writeCpuByte(0xff40, 0xb1);
+
+        game.advanceComponents(84);
+        // The dot-23 write follows the first map read at x=10 and coincides with it at x=11.
+        game.frame(20);
+        assert.equal(mmu.readCpuByte(0xff41) & 3, 3);
+        assert.equal(mmu.readCpuByte(0xff40), 0xf1);
+        game.advanceComponents(152);
+        assert.equal(mmu.readCpuByte(0xff41) & 3, 0);
+
+        const pixel = x => Array.from(ppu.screenData.data.subarray(x * 4, x * 4 + 3));
+        const tile = x => Array.from({ length: 8 }, (_, offset) => pixel(x + offset));
+        const oldMapTile = Array(8).fill([255, 0, 0]);
+        const newMapTile = [...Array(7).fill([0, 255, 0]), [0, 0, 255]];
+        assert.deepEqual(tile(windowX), changesFirstTile ? newMapTile : oldMapTile);
+        assert.deepEqual(tile(windowX + 8), newMapTile);
+    });
+}
+
 test('HDMA waits for HBlank and halts the CPU for one 16-byte block', () => {
     const game = loadCgb();
     const { cpu, mmu, ppu } = game;
