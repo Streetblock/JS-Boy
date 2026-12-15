@@ -382,6 +382,38 @@ test('CGB-DMG samples LCDC tile selection when the window fetches its own tile d
     ]);
 });
 
+for (const [model, cartridgeFlag] of [['CGB-DMG', 0], ['CGB', 0x80]]) {
+    for (const [writeDot, fineScroll] of [[3, 2], [7, 0]]) {
+        test(`${model} samples fine SCX for pixels and Mode 3 timing (write at dot ${writeDot})`, () => {
+            const game = loadCgb([
+                0x3e, 0x02, // LD A,$02
+                0xe0, 0x43, // LDH [SCX],A
+            ], cartridgeFlag);
+            const { mmu, ppu } = game;
+            assert.equal(game.hardwareMode, model);
+            mmu.writeCpuByte(0xff40, 0);
+            mmu.writeCpuByte(0xff43, 0);
+            mmu.writeCpuByte(0x9801, 1);
+            mmu.writeCpuByte(0x8010, 0xff); // Only the second background tile has nonzero pixels.
+            mmu.writeCpuByte(0xff40, 0x91);
+
+            // Mode 3 begins at tick 77 after enabling the LCD. The write cycle starts 16 ticks into the program.
+            const programStart = 77 + writeDot - 16;
+            game.advanceComponents(programStart);
+            game.frame(20);
+            assert.equal(mmu.readCpuByte(0xff43), 2);
+
+            const hblankStart = 77 + 172 + fineScroll;
+            game.advanceDots(hblankStart - 1 - programStart - 20);
+            assert.equal(mmu.readCpuByte(0xff41) & 3, 3);
+            game.advanceDots(1);
+            assert.equal(mmu.readCpuByte(0xff41) & 3, 0);
+
+            assert.equal(ppu.bgLineBuffer.indexOf(1), 8 - fineScroll);
+        });
+    }
+}
+
 function prepareCgbTileMaps(mmu, columns) {
     for (const column of columns) {
         mmu.writeVramBankByte(0x9800 + column, 0, 1);
