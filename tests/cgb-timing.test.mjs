@@ -533,6 +533,10 @@ function prepareCgbTileMaps(mmu, columns) {
         mmu.writeVramBankByte(0x9c00 + column, 0, 2);
         mmu.writeVramBankByte(0x9c00 + column, 1, 0x29); // Palette 1, bank 1, X flip.
     }
+    prepareCgbTileColors(mmu);
+}
+
+function prepareCgbTileColors(mmu) {
     mmu.writeVramBankByte(0x8010, 0, 0xff); // Tile 1 uses color 1 throughout.
     mmu.writeVramBankByte(0x8021, 1, 0x80); // Tile 2 uses color 2 at its first source pixel.
     for (const [index, color] of [[2, 0x001f], [8, 0x03e0], [12, 0x7c00]]) {
@@ -551,6 +555,36 @@ function firstScanlineTileColors(ppu, x) {
 
 const lowerMapTile = Array(8).fill([255, 0, 0]);
 const upperMapTile = [...Array(7).fill([0, 255, 0]), [0, 0, 255]];
+
+test('CGB samples the coarse SCX offset for each background tile while retaining fine scroll', () => {
+    const game = loadCgb([
+        0x3e, 0x0f, // LD A,$0F, changing both the tile offset and the fine scroll
+        0xe0, 0x43, // LDH [SCX],A
+    ]);
+    const { mmu, ppu } = game;
+    mmu.writeCpuByte(0xff40, 0);
+    mmu.writeCpuByte(0xff43, 2);
+    prepareCgbTileColors(mmu);
+    mmu.writeVramBankByte(0x9800, 0, 1);
+    mmu.writeVramBankByte(0x9801, 0, 1);
+    for (const address of [0x9803, 0x9804]) {
+        mmu.writeVramBankByte(address, 0, 2);
+        mmu.writeVramBankByte(address, 1, 0x29); // Palette 1, bank 1, X flip.
+    }
+    mmu.writeCpuByte(0xff40, 0x91);
+
+    game.advanceComponents(76);
+    game.frame(20); // The dot-15 write falls between map reads at dots 12 and 20.
+    assert.equal(mmu.readCpuByte(0xff41) & 3, 3);
+    assert.equal(mmu.readCpuByte(0xff43), 0x0f);
+    game.advanceComponents(160);
+    assert.equal(mmu.readCpuByte(0xff41) & 3, 0);
+
+    // Fine SCX stays at 2, and the coarse increment skips map column 2.
+    assert.deepEqual(firstScanlineTileColors(ppu, 6), lowerMapTile);
+    assert.deepEqual(firstScanlineTileColors(ppu, 14), upperMapTile);
+    assert.deepEqual(firstScanlineTileColors(ppu, 22), upperMapTile);
+});
 
 for (const [objX, changesSecondTile] of [[1, false], [0, true]]) {
     test(`CGB samples the background tile ID and attributes with LCDC map selection (OBJ X=${objX})`, () => {
