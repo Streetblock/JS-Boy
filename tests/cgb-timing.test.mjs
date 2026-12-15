@@ -213,6 +213,42 @@ test('CGB-DMG BGP writes during Mode 3 change both background and window pixels'
     assert.deepEqual(pixels, [background, ...Array(14).fill(dark), window]);
 });
 
+test('CGB-DMG OBP0 and OBP1 writes during Mode 3 affect their later OBJ pixels independently', () => {
+    const game = loadCgb([
+        0x3e, 0xff, // LD A,$FF
+        0xe0, 0x48, // LDH [OBP0],A
+        0x00, 0x00, // NOP, NOP
+        0x3e, 0x08, // LD A,$08
+        0xe0, 0x49, // LDH [OBP1],A
+    ], 0);
+    const { mmu, ppu } = game;
+    assert.equal(game.hardwareMode, 'CGB-DMG');
+
+    mmu.writeCpuByte(0xff40, 0);
+    for (const address of [0xff47, 0xff48, 0xff49]) mmu.writeCpuByte(address, 0);
+    mmu.writeCpuByte(0x8010, 0xff); // Opaque first row of OBJ tile 1 using color ID 1.
+    for (const [offset, value] of [16, 16, 1, 0, 16, 32, 1, 0x10].entries()) {
+        mmu.writeCpuByte(0xfe00 + offset, value); // OBJ at x=8 uses OBP0, OBJ at x=24 uses OBP1.
+    }
+
+    mmu.writeCpuByte(0xff40, 0x93);
+    game.advanceComponents(96);
+    assert.equal(mmu.readCpuByte(0xff41) & 3, 3);
+    game.frame(48);
+    assert.equal(mmu.readCpuByte(0xff41) & 3, 3);
+    assert.equal(mmu.readCpuByte(0xff48), 0xff);
+    assert.equal(mmu.readCpuByte(0xff49), 0x08);
+    game.advanceComponents(128);
+    assert.equal(mmu.readCpuByte(0xff41) & 3, 0);
+
+    const [light, middle, dark] = [ppu.palette[0][0], ppu.palette[2][0], ppu.palette[3][0]];
+    const objRow = x => Array.from({ length: 8 }, (_, offset) => ppu.screenData.data[(x + offset) * 4]);
+    assert.deepEqual([objRow(8), objRow(24)], [
+        [light, light, dark, dark, dark, dark, dark, dark],
+        [light, light, light, middle, middle, middle, middle, middle],
+    ]);
+});
+
 test('HDMA waits for HBlank and halts the CPU for one 16-byte block', () => {
     const game = loadCgb();
     const { cpu, mmu, ppu } = game;
