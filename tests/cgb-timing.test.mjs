@@ -213,6 +213,45 @@ test('CGB-DMG BGP writes during Mode 3 change both background and window pixels'
     assert.deepEqual(pixels, [background, ...Array(14).fill(dark), window]);
 });
 
+for (const [wx, windowVisible] of [[11, true], [168, false]]) {
+    test(`CGB-DMG uses an early WX write for window pixels and Mode 3 timing (WX=${wx})`, () => {
+        const game = loadCgb([
+            0x3e, wx, // LD A,WX
+            0xe0, 0x4b, // LDH [WX],A
+            0x3e, 0xf8, // LD A,$F8
+            0xe0, 0x47, // LDH [BGP],A
+        ], 0);
+        const { mmu, ppu } = game;
+        assert.equal(game.hardwareMode, 'CGB-DMG');
+        mmu.writeCpuByte(0xff40, 0);
+        mmu.writeCpuByte(0xff47, 0xe4);
+        mmu.writeCpuByte(0xff4a, 0);
+        mmu.writeCpuByte(0xff4b, 33); // The original window position is x=26.
+        mmu.writeCpuByte(0x8000, 0xff); // Background tile 0 uses color 1.
+        mmu.writeCpuByte(0x8011, 0xff); // Window tile 1 uses color 2.
+        mmu.writeCpuByte(0x9c00, 1);
+        mmu.writeCpuByte(0xff40, 0xf1);
+
+        game.advanceComponents(64);
+        game.frame(40); // WX is written at dot 3 and the new palette takes effect at dot 21.
+        assert.equal(mmu.readCpuByte(0xff4b), wx);
+        assert.equal(mmu.readCpuByte(0xff47), 0xf8);
+
+        const hblankStart = 77 + 172 + (windowVisible ? 6 : 0);
+        game.advanceDots(hblankStart - 1 - 104);
+        assert.equal(mmu.readCpuByte(0xff41) & 3, 3);
+        game.advanceDots(1);
+        assert.equal(mmu.readCpuByte(0xff41) & 3, 0);
+
+        const [background, changedBackground, changedWindow] = ppu.palette.slice(1).map(color => color[0]);
+        const pixels = Array.from({ length: 12 }, (_, x) => ppu.screenData.data[x * 4]);
+        // The palette write falls within the first window fetch at x=4, or reaches the background at x=9.
+        assert.deepEqual(pixels, windowVisible
+            ? [...Array(4).fill(background), ...Array(8).fill(changedWindow)]
+            : [...Array(9).fill(background), ...Array(3).fill(changedBackground)]);
+    });
+}
+
 test('CGB-DMG OBP0 and OBP1 writes during Mode 3 affect their later OBJ pixels independently', () => {
     const game = loadCgb([
         0x3e, 0xff, // LD A,$FF
