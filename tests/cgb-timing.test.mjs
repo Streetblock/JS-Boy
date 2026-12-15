@@ -249,6 +249,39 @@ test('CGB-DMG OBP0 and OBP1 writes during Mode 3 affect their later OBJ pixels i
     ]);
 });
 
+test('CGB-DMG samples OBJ size for each bitplane while retaining Mode 2 selection', () => {
+    const game = loadCgb([
+        0x3e, 0x93, // LD A,$93, selecting 8×8 OBJ
+        0xe0, 0x40, // LDH [LCDC],A
+    ], 0);
+    const { mmu, ppu } = game;
+    assert.equal(game.hardwareMode, 'CGB-DMG');
+
+    mmu.writeCpuByte(0xff40, 0);
+    mmu.writeCpuByte(0xff47, 0);
+    mmu.writeCpuByte(0xff48, 0xe4);
+    mmu.writeCpuByte(0x802f, 0xff); // Tile 2, row 7, high plane for the flipped 8×8 OBJ.
+    mmu.writeCpuByte(0x803e, 0xff); // Tile 3, row 7, low plane for the flipped 8×16 OBJ.
+    mmu.writeCpuByte(0x8040, 0xff); // Tile 4, row 0, after the 8×8 row wraps.
+    mmu.writeCpuByte(0x8051, 0xff); // Tile 5, row 0, would be used without the wrap.
+    // The row-8 OBJ at x=40 precedes the flipped OBJ at x=23 in OAM but fetches later.
+    for (const [offset, value] of [8, 48, 4, 0, 16, 31, 2, 0x40].entries()) {
+        mmu.writeCpuByte(0xfe00 + offset, value);
+    }
+
+    mmu.writeCpuByte(0xff40, 0x97);
+    game.advanceComponents(100);
+    game.frame(20); // Change size at Mode 3 dot 39, between the two plane fetches at x=23.
+    assert.equal(mmu.readCpuByte(0xff41) & 3, 3);
+    assert.equal(mmu.readCpuByte(0xff40), 0x93);
+    game.advanceComponents(148);
+    assert.equal(mmu.readCpuByte(0xff41) & 3, 0);
+
+    const objRow = x => Array.from({ length: 8 }, (_, offset) => ppu.screenData.data[(x + offset) * 4]);
+    assert.deepEqual(objRow(23), Array(8).fill(ppu.palette[3][0]), 'the two fetched planes combine into color 3');
+    assert.deepEqual(objRow(40), Array(8).fill(ppu.palette[1][0]), 'the selected lower row wraps to row 0 in 8×8 mode');
+});
+
 test('HDMA waits for HBlank and halts the CPU for one 16-byte block', () => {
     const game = loadCgb();
     const { cpu, mmu, ppu } = game;
