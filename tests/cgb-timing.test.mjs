@@ -282,6 +282,50 @@ for (const [scx, firstDarkPixel] of [[0, 11], [2, 8]]) {
     });
 }
 
+for (const [nextWx, windowRestarts] of [[120, true], [15, false]]) {
+    test(`CGB-DMG completes the current window tile and only restarts at a future WX (${nextWx})`, () => {
+        const game = loadCgb([
+            0x3e, nextWx, // LD A,nextWx
+            0xe0, 0x4b, // LDH [WX],A
+            0x3e, 0xd1, // LD A,$D1, clearing LCDC.5
+            0x00, // NOP
+            0xe0, 0x40, // LDH [LCDC],A
+            0x3e, 0xf1, // LD A,$F1, setting LCDC.5
+            0xe0, 0x40, // LDH [LCDC],A
+        ], 0);
+        const { mmu, ppu } = game;
+        mmu.writeCpuByte(0xff40, 0);
+        mmu.writeCpuByte(0xff47, 0xe4);
+        mmu.writeCpuByte(0xff4a, 0);
+        mmu.writeCpuByte(0xff4b, 24); // First window begins at x=17.
+        mmu.writeCpuByte(0x8000, 0x80); // Background color 1 marks each tile's first pixel.
+        mmu.writeCpuByte(0x8011, 0xff); // Window row 0 uses color 2.
+        mmu.writeCpuByte(0x8012, 0xff);
+        mmu.writeCpuByte(0x8013, 0xff); // Window row 1 uses color 3.
+        for (let column = 0; column < 32; column++) mmu.writeCpuByte(0x9c00 + column, 1);
+        mmu.writeCpuByte(0xff40, 0xf1);
+
+        game.advanceComponents(104);
+        game.frame(64); // CPU write cycles begin at Mode 3 dots 43, 67, and 87.
+        assert.equal(mmu.readCpuByte(0xff4b), nextWx);
+        assert.equal(mmu.readCpuByte(0xff40), 0xf1);
+
+        const hblankStart = 77 + 172 + (windowRestarts ? 12 : 6);
+        game.advanceDots(hblankStart - 1 - 168);
+        assert.equal(mmu.readCpuByte(0xff41) & 3, 3);
+        game.advanceDots(1);
+        assert.equal(mmu.readCpuByte(0xff41) & 3, 0);
+
+        const [blank, background, firstWindowRow, secondWindowRow] = ppu.palette.map(color => color[0]);
+        const pixels = (x, length) => Array.from({ length }, (_, offset) => ppu.screenData.data[(x + offset) * 4]);
+        const backgroundTiles = length => Array.from({ length }, (_, x) => x % 8 === 0 ? background : blank);
+        assert.deepEqual(pixels(16, 1), [background]);
+        assert.deepEqual(pixels(17, 40), Array(40).fill(firstWindowRow));
+        assert.deepEqual(pixels(57, 56), backgroundTiles(56));
+        assert.deepEqual(pixels(113, 8), windowRestarts ? Array(8).fill(secondWindowRow) : backgroundTiles(8));
+    });
+}
+
 test('CGB-DMG OBP0 and OBP1 writes during Mode 3 affect their later OBJ pixels independently', () => {
     const game = loadCgb([
         0x3e, 0xff, // LD A,$FF
